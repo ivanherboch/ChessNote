@@ -165,13 +165,13 @@ object PuzzleThemes {
         else -> 0 to 0
     }
 
-    /** La puce « Mon niveau » du catalogue : tirage autour de l'ELO tactique du joueur. */
+    /** La puce « Mon niveau » du catalogue : tirage autour de l'ELO du joueur. */
     const val MY_LEVEL = 5
 
     /** Libellé d'une difficulté du filtre (« Mon niveau » compris). */
     fun bandLabel(band: Int): String = if (band == MY_LEVEL) "Mon niveau" else BANDS[band.coerceIn(0, BANDS.size - 1)]
 
-    /** Tranche de « Mon niveau » : ± 100 points autour de l'ELO tactique [elo]. */
+    /** Tranche de « Mon niveau » : ± 100 points autour de l'ELO [elo]. */
     fun levelRange(elo: Int): IntRange = (elo - 100).coerceAtLeast(0)..(elo + 100)
 
     fun bandRange(band: Int): IntRange = when (band) {

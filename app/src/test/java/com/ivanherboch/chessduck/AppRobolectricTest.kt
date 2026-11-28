@@ -893,7 +893,7 @@ class AppRobolectricTest {
         assertTrue("l'accueil déborde : dernière tuile à $lastTile, barre de navigation à $navTop", lastTile <= navTop)
     }
 
-    /** Jeu Libre : le filet de sécurité se règle dans « Paramètres de partie » ; actif, l'adversaire porte un bouclier. */
+    /** Jeu Libre : le filet de sécurité se règle dans « Paramètres de partie » ou, en pleine partie, par le bouclier de l'en-tête. */
     @Test
     fun playSafetyNetToggle() {
         settle(2500)
@@ -901,14 +901,19 @@ class AppRobolectricTest {
         desc("Paramètres de partie").performClick(); settle(800)
         rule.onNodeWithText("Filet de sécurité").performScrollTo().performClick(); settle(600); shot("4h_jeu_filet_reglage")
         close(); settle(800); shot("4h_jeu_filet")
-        // Bouclier de l'adversaire (description exacte) et mention dans le message de début de partie.
-        rule.onNodeWithContentDescription("Filet de sécurité actif").assertExists()
+        // Bouclier de l'en-tête (interrupteur allumé) et mention dans le message de début de partie.
+        desc("Filet de sécurité activé").assertExists()
         rule.onNodeWithText("Filet de sécurité actif", substring = true).assertExists()
-        desc("Paramètres de partie").performClick(); settle(800)
-        rule.onNodeWithText("Filet de sécurité").performScrollTo().performClick(); settle(600)
-        close(); settle(800)
-        rule.onAllNodesWithContentDescription("Filet de sécurité actif").assertCountEquals(0)
-        rule.onAllNodesWithText("Filet de sécurité actif", substring = true).assertCountEquals(0)
+        // En pleine partie : un coup, puis le bouclier coupe le filet sans relancer la partie.
+        val pvm = androidx.lifecycle.ViewModelProvider(rule.activity, com.ivanherboch.chessduck.DuckViewModels.Factory)[com.ivanherboch.chessduck.feature.PlayViewModel::class.java]
+        rule.runOnIdle { pvm.playerMove(com.ivanherboch.chessduck.chess.Move.fromUci("e2e4")) }; settle(3000)
+        desc("Filet de sécurité activé").performClick(); settle(800)
+        desc("Filet de sécurité coupé").assertExists()
+        assertTrue(rule.runOnIdle { pvm.state.value.line.size } >= 1)
+        // Et le rallumer, toujours dans la même partie.
+        desc("Filet de sécurité coupé").performClick(); settle(800)
+        desc("Filet de sécurité activé").assertExists()
+        shot("4h_jeu_filet_en_partie")
     }
 
     /** Clavier de Notation : touches assez grandes pour le doigt (hauteurs 44 et 48 dp) sur un téléphone de 360 dp. */

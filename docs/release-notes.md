@@ -1,3 +1,13 @@
+## ChessDuck 4.7.1 — un seul ELO, filet à portée de main
+
+APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).
+
+- Jeu Libre : le bouclier en haut à gauche active ou coupe le filet de sécurité à tout moment, en pleine partie, sans la relancer. Vert : filet actif. Gris : filet coupé. Activer le filet pendant une partie classée la fait sortir du classement, et un message le dit.
+- Un seul ELO : l'« ELO tactique » des Problèmes disparaît. Votre ELO évolue avec chaque problème (au premier essai) et avec vos parties classées. « Mon niveau » propose des problèmes autour de lui.
+  - Si vous aviez déjà joué des parties classées, votre ELO est gardé.
+  - Sinon, c'est votre ancien ELO tactique qui le remplace.
+- Paramètres : un seul bouton « Réinitialiser mon ELO ».
+
 ## ChessDuck 4.7.0 — sauvegarde hors-ligne
 
 APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).

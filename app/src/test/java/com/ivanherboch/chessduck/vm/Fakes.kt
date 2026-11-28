@@ -42,7 +42,6 @@ class FakeSettings(initial: Settings = Settings(lessonId = 1, academyLevel = 2, 
     override suspend fun setGameSettings(twoPlayers: Boolean, color: Int, aiElo: Int) =
         flow.update { it.copy(twoPlayers = twoPlayers, colorChoice = color, aiElo = aiElo) }
     override suspend fun setPuzzleFilter(band: Int, theme: String) = flow.update { it.copy(puzzleBand = band, puzzleTheme = theme) }
-    override suspend fun setPuzzleElo(v: Int) = flow.update { it.copy(puzzleElo = v) }
     override suspend fun setPuzzleLength(v: Int) = flow.update { it.copy(puzzleLength = v) }
     override suspend fun pushRecentPuzzle(id: String) = flow.update {
         val recent = (listOf(id) + it.recentPuzzles.filter { r -> r != id }).take(com.ivanherboch.chessduck.data.RECENT_PUZZLES + 1)

@@ -73,8 +73,8 @@ data class PuzzleState(
     val revealed: Boolean = false,
     /** Tirage : tous les problèmes non résolus du filtre sont épuisés, un problème déjà résolu est reproposé. */
     val allSolvedInFilter: Boolean = false,
-    /** ELO tactique (« Mon niveau »), mis à jour après chaque problème. */
-    val puzzleElo: Int = 1200,
+    /** ELO du joueur (le même qu'au Jeu Libre) : « Mon niveau » tire autour ; chaque premier essai le fait évoluer. */
+    val elo: Int = 1200,
     /**
      * Problème tiré par un thème secondaire : tous ceux dont le thème choisi est l'idée principale sont résolus à ce niveau,
      * le tirage passe alors à ceux où il apparaît aussi (le thème choisi reste affiché).
@@ -83,8 +83,8 @@ data class PuzzleState(
     /** Filtre de longueur (PuzzleThemes.LENGTHS). */
     val length: Int = 0,
 ) {
-    /** Tranche de classement du tirage : la difficulté choisie, ou ± 100 autour de l'ELO tactique (« Mon niveau »). */
-    val range: IntRange get() = if (band == PuzzleThemes.MY_LEVEL) PuzzleThemes.levelRange(puzzleElo) else PuzzleThemes.bandRange(band)
+    /** Tranche de classement du tirage : la difficulté choisie, ou ± 100 autour de l'ELO du joueur (« Mon niveau »). */
+    val range: IntRange get() = if (band == PuzzleThemes.MY_LEVEL) PuzzleThemes.levelRange(elo) else PuzzleThemes.bandRange(band)
 
     /** Le filtre de thème s'applique à ce problème (thème principal, ou secondaire si l'option est active). */
     val filterMatches: Boolean get() = theme.isNotEmpty() && puzzle != null &&
@@ -150,8 +150,8 @@ class PuzzlesViewModel(
     val bookmarks: StateFlow<List<Puzzle>> = dao.bookmarks().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     /** « À refaire » : problèmes manqués ou résolus avec une erreur, avec leur date prévue. */
     val toRedo: StateFlow<List<Pair<Puzzle, Long>>> = dao.toRedo().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    /** Bilan tactique du catalogue : ELO tactique, précision, série, thèmes les plus manqués. */
-    val stats: StateFlow<TacticStats> = kotlinx.coroutines.flow.combine(dao.attempts(), state.map { it.puzzleElo }.distinctUntilChanged()) { rows, elo ->
+    /** Bilan tactique du catalogue : ELO, précision, série, thèmes les plus manqués. */
+    val stats: StateFlow<TacticStats> = kotlinx.coroutines.flow.combine(dao.attempts(), state.map { it.elo }.distinctUntilChanged()) { rows, elo ->
         TacticStats.of(rows, elo)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TacticStats())
 
@@ -173,21 +173,16 @@ class PuzzlesViewModel(
         // entre-temps annule au lieu d'être écrasé par lui.
         loadJob = viewModelScope.launch {
             val st = prefs.settings.first()
-            // ELO tactique : à la première ouverture, il part de l'ELO du Jeu Libre (borné), puis évolue seul.
-            val elo = st.puzzleElo.takeIf { it > 0 } ?: st.elo.coerceIn(ELO_MIN, ELO_MAX).also { runCatchingSuspend { prefs.setPuzzleElo(it) } }
-            _state.update { it.copy(puzzleElo = elo, length = if (filterTouched) it.length else st.puzzleLength) }
+            // Un seul ELO pour tout ChessDuck : celui du joueur, que les problèmes et les parties classées font évoluer.
+            _state.update { it.copy(elo = st.elo, length = if (filterTouched) it.length else st.puzzleLength) }
             if (!filterTouched) _state.update { it.copy(band = st.puzzleBand, theme = st.puzzleTheme) }
             val id = saved.get<String>(KEY_PUZZLE)?.takeIf { it.isNotEmpty() } ?: st.puzzleId
             val current = if (id.isNotEmpty()) runCatchingSuspend { dao.byId(id) }.getOrNull() else null
             if (current != null) show(current) else drawRandom()
         }
-        // ELO tactique changé hors de l'écran (réinitialisation, import d'une sauvegarde) : suivi aussitôt ; 0 repart de
-        // l'ELO du Jeu Libre.
+        // ELO changé ailleurs (partie classée, réinitialisation, import d'une sauvegarde) : suivi aussitôt.
         viewModelScope.launch {
-            prefs.settings.map { it.puzzleElo to it.elo }.distinctUntilChanged().collect { (pe, elo) ->
-                if (pe > 0) _state.update { if (it.puzzleElo != pe) it.copy(puzzleElo = pe) else it }
-                else runCatchingSuspend { prefs.setPuzzleElo(elo.coerceIn(ELO_MIN, ELO_MAX)) }
-            }
+            prefs.settings.map { it.elo }.distinctUntilChanged().collect { e -> _state.update { if (it.elo != e) it.copy(elo = e) else it } }
         }
         viewModelScope.launch {
             prefs.settings.map { it.recentPuzzles }.distinctUntilChanged().collect { ids ->
@@ -384,7 +379,7 @@ class PuzzlesViewModel(
     }
 
     /**
-     * Calcule, pour une difficulté ([band] ; « Mon niveau » : autour de l'ELO tactique), le nombre de problèmes (et de
+     * Calcule, pour une difficulté ([band] ; « Mon niveau » : autour de l'ELO), le nombre de problèmes (et de
      * résolus) par thème principal.
      */
     fun loadCounts(band: Int) {
@@ -554,7 +549,7 @@ class PuzzlesViewModel(
      * « Réessayer » annule immédiatement.
      */
     private fun refute(pos: Position, m: Move, after: Position, cur: Int) {
-        // Première erreur sur ce problème : l'ELO tactique compte un échec (une seule fois par problème).
+        // Première erreur sur ce problème : l'ELO compte un échec (une seule fois par problème).
         state.value.puzzle?.let { rate(it, 0.0) }
         _state.update {
             it.copy(
@@ -572,21 +567,21 @@ class PuzzlesViewModel(
         }
     }
 
-    /** Problèmes déjà comptés dans l'ELO tactique pendant cette session (recommencer ne rapporte pas de points). */
+    /** Problèmes déjà comptés dans l'ELO pendant cette session (recommencer ne rapporte pas de points). */
     private val rated = HashSet<String>()
 
-    /** Met à jour l'ELO tactique après le premier résultat d'un problème ([score] 1 : résolu net, 0 : erreur ou abandon). */
+    /** Met à jour l'ELO après le premier résultat d'un problème ([score] 1 : résolu net, 0 : erreur ou abandon). */
     private fun rate(p: Puzzle, score: Double) {
         if (!rated.add(p.id)) return
-        val elo = state.value.puzzleElo
+        val elo = state.value.elo
         val next = tacticElo(elo, p.rating, score)
-        _state.update { it.copy(puzzleElo = next) }
-        viewModelScope.launch { withContext(NonCancellable) { runCatchingSuspend { prefs.setPuzzleElo(next) } } }
+        _state.update { it.copy(elo = next) }
+        viewModelScope.launch { withContext(NonCancellable) { runCatchingSuspend { prefs.setElo(next) } } }
     }
 
     /**
      * Fin d'un problème : l'essai est enregistré (résolu, à refaire…) à part du travail annulable, pour que passer
-     * aussitôt au suivant ne le perde pas ; l'ELO tactique compte le résultat s'il ne l'a pas déjà fait.
+     * aussitôt au suivant ne le perde pas ; l'ELO compte le résultat s'il ne l'a pas déjà fait.
      */
     private fun conclude(p: Puzzle, outcome: Int) {
         rate(p, if (outcome == PuzzleOutcome.CLEAN) 1.0 else 0.0)
@@ -621,12 +616,12 @@ class PuzzlesViewModel(
     companion object {
         private const val KEY_PUZZLE = "puzzles_current"
         internal const val SEARCH_DEBOUNCE_MS = 150L
-        /** Bornes et coefficient de l'ELO tactique. */
+        /** Bornes et coefficient de l'ELO. */
         const val ELO_MIN = 400
         const val ELO_MAX = 3000
         private const val ELO_K = 32.0
 
-        /** ELO tactique après un problème de classement [rating] : formule Elo (K = 32), [score] 1 (réussi) ou 0. */
+        /** ELO du joueur après un problème de classement [rating] : formule Elo (K = 32), [score] 1 (réussi) ou 0. */
         fun tacticElo(elo: Int, rating: Int, score: Double): Int {
             val expected = 1.0 / (1.0 + Math.pow(10.0, (rating - elo) / 400.0))
             return (elo + ELO_K * (score - expected)).roundToInt().coerceIn(ELO_MIN, ELO_MAX)
@@ -647,7 +642,7 @@ class PuzzlesViewModel(
 }
 
 /**
- * Bilan tactique (catalogue) : ELO tactique, problèmes tentés, résolus nets, précision (en %), série de résolutions
+ * Bilan tactique (catalogue) : ELO, problèmes tentés, résolus nets, précision (en %), série de résolutions
  * nettes en cours et thèmes les plus manqués (erreur ou abandon), du plus fréquent au moins fréquent.
  */
 @Immutable

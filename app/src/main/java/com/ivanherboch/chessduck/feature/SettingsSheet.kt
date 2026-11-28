@@ -168,7 +168,6 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
     val st = settings ?: return
     val c = LocalDuck.current
     var resetElo by remember { mutableStateOf(false) }
-    var resetPuzzleElo by remember { mutableStateOf(false) }
     // Sauvegarde hors-ligne : fichier JSON choisi par l'utilisateur (aucune permission de stockage).
     val backup = remember { (context.applicationContext as? com.ivanherboch.chessduck.ChessDuckApp)?.container?.backup }
     var backupStatus by remember { mutableStateOf<String?>(null) }
@@ -230,7 +229,8 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
         PseudoField("Pseudo du joueur", st.pseudo, "Joueur") { v -> scope.launch { prefs.setPseudo(v) } }
         PseudoField("Pseudo du joueur 2 (mode 2 joueurs)", st.pseudo2, "Joueur 2") { v -> scope.launch { prefs.setPseudo2(v) } }
         Text(
-            "Classement actuel : ${st.elo} ELO (formule FIDE, K = 32). Les parties à 2 joueurs ne comptent pas.",
+            "Votre ELO : ${st.elo}. Un seul niveau pour tout ChessDuck : il évolue avec vos problèmes (au premier essai de " +
+                "chacun) et vos parties classées contre l'Ordinateur (formule FIDE, K = 32). Il sert à « Mon niveau » dans les Problèmes.",
             color = c.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp),
         )
 
@@ -274,23 +274,15 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
             "Réinitialiser mon ELO", { resetElo = true }, Modifier.fillMaxWidth(),
             enabled = st.elo != DEFAULT_ELO, variant = ButtonVariant.OUTLINED, icon = Icons.Rounded.Replay,
         )
-        DuckButton(
-            "Réinitialiser mon ELO tactique (${st.puzzleElo.takeIf { it > 0 } ?: "–"})", { resetPuzzleElo = true }, Modifier.fillMaxWidth().padding(top = 6.dp),
-            enabled = st.puzzleElo > 0, variant = ButtonVariant.OUTLINED, icon = Icons.Rounded.Replay,
-        )
+
         Text(
             "© Ivan Herboch, 2026 · v$version", color = c.muted, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
         )
     }
     if (resetElo) ConfirmDialog(
-        "Réinitialiser votre ELO ?", "Votre classement repartira de $DEFAULT_ELO. L'historique des parties est conservé.",
+        "Réinitialiser votre ELO ?", "Votre ELO repartira de $DEFAULT_ELO. L'historique des parties et les problèmes résolus sont conservés.",
         "Réinitialiser", { resetElo = false; scope.launch { prefs.setElo(DEFAULT_ELO) } }, { resetElo = false },
-    )
-    if (resetPuzzleElo) ConfirmDialog(
-        "Réinitialiser votre ELO tactique ?", "Il repartira de votre ELO du Jeu Libre (${st.elo}). Les problèmes résolus restent comptés.",
-        // 0 : « pas encore calculé » ; l'écran Problèmes le recalcule aussitôt depuis l'ELO du Jeu Libre.
-        "Réinitialiser", { resetPuzzleElo = false; scope.launch { prefs.setPuzzleElo(0) } }, { resetPuzzleElo = false },
     )
     pendingImport?.let { uri ->
         ConfirmDialog(

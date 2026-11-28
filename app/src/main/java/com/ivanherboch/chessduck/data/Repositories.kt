@@ -19,7 +19,6 @@ interface SettingsRepository {
     suspend fun setElo(v: Int)
     suspend fun setGameSettings(twoPlayers: Boolean, color: Int, aiElo: Int)
     suspend fun setPuzzleFilter(band: Int, theme: String)
-    suspend fun setPuzzleElo(v: Int)
     suspend fun setPuzzleLength(v: Int)
     /** Place un problème en tête de l'historique des problèmes joués (et le mémorise comme problème courant). */
     suspend fun pushRecentPuzzle(id: String)

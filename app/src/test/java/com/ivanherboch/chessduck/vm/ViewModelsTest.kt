@@ -1683,6 +1683,37 @@ class ViewModelsTest {
         assertTrue(vm.state.value.result!!.text, vm.state.value.result!!.text.contains("Partie libre"))
     }
 
+    /** Un seul ELO : l'ancien ELO tactique remplace l'ELO du joueur seulement si ce dernier n'a jamais bougé, puis disparaît. */
+    @Test
+    fun theTacticEloIsMergedIntoTheSingleElo() = test {
+        val m = com.ivanherboch.chessduck.data.MergeEloMigration
+        val elo = androidx.datastore.preferences.core.intPreferencesKey("elo")
+        val tactic = androidx.datastore.preferences.core.intPreferencesKey("puzzle_elo")
+        val p = androidx.datastore.preferences.core.preferencesOf(tactic to 1450)
+        m.mergeElo(p).let { assertTrue(it[elo] == 1450 && it[tactic] == null) } // ELO jamais joué : le niveau des problèmes
+        m.mergeElo(androidx.datastore.preferences.core.preferencesOf(tactic to 1450, elo to 1310)).let { assertTrue(it[elo] == 1310 && it[tactic] == null) }
+        assertTrue(!m.shouldMigrate(androidx.datastore.preferences.core.preferencesOf(elo to 1310)))
+    }
+
+    /** Filet de sécurité en pleine partie : on l'active et on le coupe sans relancer la partie ; en partie classée, l'activer la sort du classement. */
+    @Test
+    fun safetyNetTogglesDuringTheGame() = test {
+        val games = FakeGames()
+        val engine = FakeEngine()
+        val prefs = FakeSettings(Settings(colorChoice = 0, aiElo = 1200, ratedGame = true, safetyNet = false))
+        val vm = PlayViewModel(prefs, games, engine, GameAnalysisService(engine, games, backgroundScope))
+        advanceUntilIdle()
+        vm.playerMove(Move.fromUci("e2e4")); advanceUntilIdle()
+        val line = vm.state.value.line.uciMoves()
+        vm.toggleCoach(); advanceUntilIdle()
+        assertTrue(vm.state.value.coached && prefs.flow.value.safetyNet && !vm.state.value.rated)
+        assertEquals(line, vm.state.value.line.uciMoves()) // même partie
+        vm.toggleCoach(); advanceUntilIdle()
+        assertTrue(!vm.state.value.coached && !prefs.flow.value.safetyNet)
+        vm.playerMove(Move.fromUci("d2d4")); advanceUntilIdle()
+        assertEquals(4, vm.state.value.line.size)
+    }
+
     /**
      * Partie classée : sans filet. Annuler un coup, demander la flèche de l'indice ou activer le filet la sort du
      * classement (annoncé une fois) ; passer en partie classée coupe le filet.

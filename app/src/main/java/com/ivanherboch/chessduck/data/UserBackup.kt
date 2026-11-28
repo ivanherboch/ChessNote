@@ -12,7 +12,7 @@ class BackupFormatException(message: String) : Exception(message)
  * Sauvegarde hors-ligne de toute la progression, en JSON (sans dépendance supplémentaire : org.json d'Android).
  *
  * Contenu : leçons (étoiles, maîtrise, révisions), problèmes (résolus, favoris, à refaire), parties et leurs analyses,
- * tests de l'Académie, et toutes les préférences (ELO, ELO tactique, séance du jour, réglages). Jamais le catalogue
+ * tests de l'Académie, et toutes les préférences (ELO, séance du jour, réglages). Jamais le catalogue
  * des problèmes (tables puzzles et puzzle_themes), qui vient de l'application.
  *
  * L'import vérifie d'abord tout le fichier ; s'il est valide, il remplace la progression actuelle en une transaction

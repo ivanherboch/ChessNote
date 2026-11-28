@@ -60,7 +60,7 @@ import com.ivanherboch.chessduck.ui.DuckChip
 import com.ivanherboch.chessduck.ui.LocalDuck
 import com.ivanherboch.chessduck.ui.SectionTitle
 
-/** Bilan tactique compact : ELO tactique, précision, série en cours et thèmes les plus manqués. */
+/** Bilan tactique compact : ELO, précision, série en cours et thèmes les plus manqués. */
 @Composable
 private fun TacticCard(st: TacticStats) {
     val c = LocalDuck.current
@@ -70,8 +70,8 @@ private fun TacticCard(st: TacticStats) {
     ) {
         Text("Bilan tactique", color = c.text, style = MaterialTheme.typography.titleSmall)
         Text(
-            if (st.tried == 0) "ELO tactique ${st.elo}. Vos statistiques apparaîtront après vos premiers problèmes."
-            else "ELO tactique ${st.elo} · précision ${st.precision} % (${st.clean} sur ${st.tried} sans erreur) · série ${st.streak}",
+            if (st.tried == 0) "Votre ELO : ${st.elo}. Il évolue avec chaque problème (au premier essai). Vos statistiques apparaîtront après vos premiers problèmes."
+            else "Votre ELO : ${st.elo} · précision ${st.precision} % (${st.clean} sur ${st.tried} sans erreur) · série ${st.streak}",
             color = c.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp),
         )
         if (st.missed.isNotEmpty()) Text(
@@ -94,7 +94,7 @@ internal fun PuzzleCatalog(vm: PuzzlesViewModel, s: PuzzleState, onClose: () -> 
     val c = LocalDuck.current
     val counts by vm.counts.collectAsStateWithLifecycle()
     val stats by vm.stats.collectAsStateWithLifecycle()
-    LaunchedEffect(s.band, s.puzzleElo, s.length) { vm.loadCounts(s.band) }
+    LaunchedEffect(s.band, s.elo, s.length) { vm.loadCounts(s.band) }
     var query by remember { mutableStateOf("") }
     // Réglages à l'ouverture du catalogue : si seules la difficulté ou la longueur changent, « Tirer un problème » s'affiche.
     val filtersAtOpen = remember { s.band to s.length }
@@ -176,10 +176,10 @@ internal fun PuzzleCatalog(vm: PuzzlesViewModel, s: PuzzleState, onClose: () -> 
                 // Écran « aucun problème » : changer de difficulté relance aussitôt le tirage.
                 DuckChip(label, s.band == i, { vm.setBand(i); if (s.empty) vm.random() })
             }
-            // « Mon niveau » : des problèmes autour de votre ELO tactique, qui suit vos résultats.
+            // « Mon niveau » : des problèmes autour de votre ELO, qui suit vos résultats.
             DuckChip(
-                "Mon niveau · ${s.puzzleElo}", s.band == PuzzleThemes.MY_LEVEL, { vm.setBand(PuzzleThemes.MY_LEVEL); if (s.empty) vm.random() },
-                Modifier.semantics { contentDescription = "Mon niveau : problèmes autour de votre ELO tactique, ${s.puzzleElo}" }, accent = c.green,
+                "Mon niveau · ${s.elo}", s.band == PuzzleThemes.MY_LEVEL, { vm.setBand(PuzzleThemes.MY_LEVEL); if (s.empty) vm.random() },
+                Modifier.semantics { contentDescription = "Mon niveau : problèmes autour de votre ELO, ${s.elo}" }, accent = c.green,
             )
         }
         Text("Longueur de la solution", color = c.text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))

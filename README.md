@@ -7,8 +7,8 @@ Application Android francophone d'apprentissage, d'entraînement et de jeu aux �
 |---|---|
 | ⌨️ Notation | Exercices de notation anglaise FIDE (SAN) sur positions réelles, clavier virtuel, diagnostic pédagogique, Mémo Anglais, Vision des cases |
 | 🎓 Académie | 211 leçons en 6 catégories (16 bases, 53 ouvertures, 61 milieux de partie, 18 stratégie, 55 finales, 8 parties modèles) : Comprendre (démonstration commentée, voix hors-ligne) puis Pratiquer ; révisions espacées, séance du jour, finales et réflexes contre l'Ordinateur, tests de palier |
-| 🧩 Problèmes | 150 000 problèmes Lichess hors-ligne, 50 thèmes, « Mon niveau » (ELO tactique), longueur de solution, À refaire et Favoris, réfutation sereine, indice en 2 temps, partage PNG |
-| ⚔️ Jeu Libre | Ordinateur local (Stockfish) 600–2400 ELO, partie libre (par défaut, avec filet de sécurité) ou classée (ELO FIDE, K = 32), 2 joueurs, historique et revue annotée |
+| 🧩 Problèmes | 150 000 problèmes Lichess hors-ligne, 50 thèmes, « Mon niveau » (autour de votre ELO), longueur de solution, À refaire et Favoris, réfutation sereine, indice en 2 temps, partage PNG |
+| ⚔️ Jeu Libre | Ordinateur local (Stockfish) 600–2400 ELO, partie libre (par défaut, avec filet de sécurité, activable en pleine partie) ou classée (ELO FIDE, K = 32) ; un seul ELO, que font évoluer les problèmes et les parties classées, 2 joueurs, historique et revue annotée |
 | 🧒 Mode enfant | Écran joyeux à 2 joueurs, grand échiquier, cavalier-girafe, leçons animées du déplacement de chaque pièce (Paramètres) |
 
 Téléphone : portrait, ou paysage compact (rail de navigation, sans en-tête). Tablette : deux colonnes en paysage, échiquier à gauche et commandes à droite.

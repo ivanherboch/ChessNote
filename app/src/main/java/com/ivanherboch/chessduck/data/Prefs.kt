@@ -31,9 +31,31 @@ private val Context.store by preferencesDataStore(
                 m.toPreferences()
             },
             PlayDefaultsMigration,
+            MergeEloMigration,
         )
     },
 )
+
+/**
+ * Un seul ELO (4.7.1) : l'ancien « ELO tactique » des Problèmes (clé puzzle_elo) disparaît. L'ELO du joueur est gardé,
+ * sauf s'il n'a jamais bougé de sa valeur de départ alors que l'ELO tactique, lui, a évolué : c'est alors ce dernier
+ * qui reflète le niveau du joueur.
+ */
+internal object MergeEloMigration : androidx.datastore.core.DataMigration<Preferences> {
+    private val puzzleElo = intPreferencesKey("puzzle_elo")
+    private val elo = intPreferencesKey("elo")
+    override suspend fun shouldMigrate(currentData: Preferences) = currentData[puzzleElo] != null
+    override suspend fun migrate(currentData: Preferences): Preferences = mergeElo(currentData)
+    override suspend fun cleanUp() = Unit
+
+    fun mergeElo(p: Preferences): Preferences {
+        val m = p.toMutablePreferences()
+        val tactic = p[puzzleElo] ?: 0
+        if (tactic > 0 && (p[elo] ?: DEFAULT_ELO) == DEFAULT_ELO) m[elo] = tactic
+        m.remove(puzzleElo)
+        return m.toPreferences()
+    }
+}
 
 /**
  * Jeu Libre (4.5.0) : une seule fois, écrit l'enjeu et les réglages effectifs. Installation vierge : partie libre, filet
@@ -117,8 +139,6 @@ data class Settings(
     /** 0 = Tous, 1 = Débutant, 2 = Intermédiaire, 3 = Avancé, 4 = Expert. */
     val puzzleBand: Int = 0,
     val puzzleTheme: String = "",
-    /** ELO tactique des Problèmes (« Mon niveau ») ; 0 : pas encore calculé (on part alors de l'ELO du Jeu Libre). */
-    val puzzleElo: Int = 0,
     /** Catalogue : longueur de la solution (0 toutes, 1 un coup, 2 courte, 3 longue ; PuzzleThemes.LENGTHS). */
     val puzzleLength: Int = 0,
     val puzzleId: String = "",
@@ -172,7 +192,6 @@ class Prefs(private val context: Context) : SettingsRepository {
         val color = intPreferencesKey("color")
         val aiElo = intPreferencesKey("ai_elo")
         val band = intPreferencesKey("puzzle_band")
-        val puzzleElo = intPreferencesKey("puzzle_elo")
         val puzzleLength = intPreferencesKey("puzzle_length")
         val theme = stringPreferencesKey("puzzle_theme")
         val puzzleId = stringPreferencesKey("puzzle_id")
@@ -232,7 +251,6 @@ class Prefs(private val context: Context) : SettingsRepository {
             aiElo = p[K.aiElo] ?: 600,
             puzzleBand = p[K.band] ?: 0,
             puzzleTheme = p[K.theme] ?: "",
-            puzzleElo = p[K.puzzleElo] ?: 0,
             puzzleLength = p[K.puzzleLength] ?: 0,
             puzzleId = p[K.puzzleId] ?: "",
             notationLevel = p[K.level] ?: 0,
@@ -316,7 +334,6 @@ class Prefs(private val context: Context) : SettingsRepository {
         it[K.twoPlayers] = twoPlayers; it[K.color] = color; it[K.aiElo] = aiElo
     } }
     override suspend fun setPuzzleFilter(band: Int, theme: String) { context.store.edit { it[K.band] = band; it[K.theme] = theme } }
-    override suspend fun setPuzzleElo(v: Int) { context.store.edit { it[K.puzzleElo] = v } }
     override suspend fun setPuzzleLength(v: Int) { context.store.edit { it[K.puzzleLength] = v } }
     override suspend fun setNotationLevel(v: Int) { context.store.edit { it[K.level] = v } }
     override suspend fun setLesson(v: Int) { context.store.edit { it[K.lesson] = v } }

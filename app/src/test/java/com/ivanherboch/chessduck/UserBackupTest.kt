@@ -44,7 +44,6 @@ class UserBackupTest {
         db.user().insertGame(GameRecord(date = 6, opponent = "Ordinateur 600", vsComputer = true, playerWhite = false, result = "1/2-1/2", outcome = 0, reason = "pat", eloBefore = 1216, eloAfter = 0, moves = "d2d4", startFen = "8/8/8/8/8/8/8/K6k w - - 0 1"))
         db.user().insertAssessment(AcademyAssessment(kind = "exam", level = 2, score = 8, total = 10, passed = true, completedAt = 77))
         prefs.setElo(1337)
-        prefs.setPuzzleElo(1450)
         prefs.setRatedGame(true)
         prefs.markUnderstood(117)
         prefs.markDailyStep("lesson", 20_000, setOf("lesson"))
@@ -63,7 +62,7 @@ class UserBackupTest {
         assertEquals("2 leçons, 3 problèmes, 2 parties, 1 test", c.summary())
         assertEquals(before, snapshot(db, prefs))
         val st = prefs.settings.first()
-        assertTrue(st.elo == 1337 && st.puzzleElo == 1450 && st.ratedGame && 117 in st.understoodIds && st.pseudo == "Ivan")
+        assertTrue(st.elo == 1337 && st.ratedGame && 117 in st.understoodIds && st.pseudo == "Ivan")
         assertTrue(st.daily.streak > 0)
         assertEquals(catalogue, db.puzzles().count()) // le catalogue n'a pas bougé
     }

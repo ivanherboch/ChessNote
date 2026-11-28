@@ -280,7 +280,7 @@ class PuzzlesFuzzTest {
 
     // ---------------------------------------------------------------- Étape 3 : progression adaptative
 
-    /** ELO tactique : formule Elo (K = 32), bornée. */
+    /** ELO après un problème : formule Elo (K = 32), bornée. */
     @Test
     fun tacticEloFollowsTheEloFormula() {
         assertTrue(PuzzlesViewModel.tacticElo(1200, 1200, 1.0) == 1216)
@@ -316,21 +316,21 @@ class PuzzlesFuzzTest {
         assertTrue(com.ivanherboch.chessduck.data.PuzzleProgress.after(empty, o.CLEAN, at).nextReviewAt == 0L)
     }
 
-    /** Problèmes : ELO tactique compté une fois, erreurs et abandons à refaire, résolution nette qui les retire, favoris. */
+    /** Problèmes : l'ELO du joueur compté une fois par problème, erreurs et abandons à refaire, résolution nette qui les retire, favoris. */
     @Test
     fun outcomesUpdateEloRedoAndBookmarks() = runTest(main) {
         val repo = FakePuzzles(listOf(PUZZLE_0000D))
         val prefs = FakeSettings(com.ivanherboch.chessduck.data.Settings(elo = 1300))
         val vm = PuzzlesViewModel(prefs, repo, FakeEngine())
         advanceUntilIdle()
-        assertTrue(vm.state.value.puzzleElo == 1300 && prefs.flow.value.puzzleElo == 1300) // parti de l'ELO du Jeu Libre
+        assertTrue(vm.state.value.elo == 1300) // un seul ELO, celui du joueur
         val l = vm.state.value.line!!
         val wrong = l.positions[1].legalMoves.first { it != l.moves[1] && !l.positions[1].play(it).isCheckmate }
         vm.onMove(wrong); vm.retry(); advanceUntilIdle()
-        val afterError = vm.state.value.puzzleElo
-        assertTrue(afterError < 1300 && prefs.flow.value.puzzleElo == afterError)
+        val afterError = vm.state.value.elo
+        assertTrue(afterError < 1300 && prefs.flow.value.elo == afterError)
         vm.onMove(l.moves[1]); advanceUntilIdle(); vm.onMove(l.moves[3]); advanceUntilIdle()
-        assertTrue(vm.state.value.puzzleElo == afterError) // déjà compté : pas de second calcul
+        assertTrue(vm.state.value.elo == afterError) // déjà compté : pas de second calcul
         val p1 = repo.progress.value[PUZZLE_0000D.id]!!
         assertTrue(p1.status == com.ivanherboch.chessduck.data.PuzzleOutcome.WITH_ERROR && p1.solvedAt > 0 && p1.nextReviewAt > 0)
         assertTrue(repo.toRedo().first().single().first.id == PUZZLE_0000D.id)
@@ -338,7 +338,7 @@ class PuzzlesFuzzTest {
         vm.restart(); advanceUntilIdle()
         vm.onMove(l.moves[1]); advanceUntilIdle(); vm.onMove(l.moves[3]); advanceUntilIdle()
         val p2 = repo.progress.value[PUZZLE_0000D.id]!!
-        assertTrue(p2.nextReviewAt - p2.lastTriedAt == 7 * com.ivanherboch.chessduck.data.PuzzleProgress.REDO_DELAY && vm.state.value.puzzleElo == afterError)
+        assertTrue(p2.nextReviewAt - p2.lastTriedAt == 7 * com.ivanherboch.chessduck.data.PuzzleProgress.REDO_DELAY && vm.state.value.elo == afterError)
         // Favori.
         val bm = backgroundScope.launch { vm.bookmarked.collect {} }
         vm.toggleBookmark(); advanceUntilIdle()
@@ -385,7 +385,7 @@ class PuzzlesFuzzTest {
         assertTrue(vm.counts.value["fork"]?.total == 1 && vm.counts.value["pin"]?.total == 1 && vm.counts.value[""]?.total == 2)
     }
 
-    /** Longueur : un coup, court, long ; « Mon niveau » : autour de l'ELO tactique. */
+    /** Longueur : un coup, court, long ; « Mon niveau » : autour de l'ELO du joueur. */
     @Test
     fun lengthAndMyLevelFilters() = runTest(main) {
         // La longueur se compte sur les coups réels : « LON » porte à tort « oneMove » (comme #Cex55), il reste long.

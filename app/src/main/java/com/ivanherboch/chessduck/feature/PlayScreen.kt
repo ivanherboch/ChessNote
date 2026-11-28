@@ -1,5 +1,8 @@
 package com.ivanherboch.chessduck.feature
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
@@ -134,17 +137,24 @@ private fun LiveGame(vm: PlayViewModel, openReview: (GameRecord) -> Unit) {
         bottomMin = 170.dp,
         top = {
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Filet de sécurité : interrupteur à portée de pouce, même en pleine partie (appliqué aussitôt et mémorisé ;
+                // l'activer pendant une partie classée la fait sortir du classement, en le disant).
+                if (!s.twoPlayers && !s.fromPosition) DuckIconButton(
+                    Icons.Rounded.Shield,
+                    if (s.coached) "Filet de sécurité activé : le couper"
+                    else "Filet de sécurité coupé : l'activer (l'Ordinateur arrête une grosse erreur avant qu'elle soit jouée)",
+                    vm::toggleCoach, accent = c.green, selected = s.coached,
+                )
                 // Adversaire et bilan : toucher ouvre les réglages de partie (adversaire, couleur, niveau).
                 Row(
                     Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(DuckRadius.M))
                         .clickable(role = Role.Button, onClickLabel = "Modifier les réglages de partie") { gameSettings = true },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                // Filet de sécurité actif : l'icône de l'adversaire devient un bouclier vert.
-                val net = s.coached && !s.fromPosition && !s.twoPlayers
-                Icon(
-                    when { s.twoPlayers -> Icons.Rounded.People; net -> Icons.Rounded.Shield; else -> Icons.Rounded.SmartToy },
-                    contentDescription = if (net) "Filet de sécurité actif" else null, tint = if (net) c.greenText else c.muted, modifier = Modifier.size(20.dp),
+                // Partie à 2 joueurs ou position de leçon : simple pictogramme (le filet n'y a pas d'interrupteur ici).
+                if (s.twoPlayers || s.fromPosition) Icon(
+                    if (s.twoPlayers) Icons.Rounded.People else Icons.Rounded.SmartToy,
+                    contentDescription = null, tint = c.muted, modifier = Modifier.size(20.dp),
                 )
                 val w = tally.firstOrNull { it.outcome == 1 }?.n ?: 0
                 val d = tally.firstOrNull { it.outcome == 0 }?.n ?: 0
@@ -158,21 +168,27 @@ private fun LiveGame(vm: PlayViewModel, openReview: (GameRecord) -> Unit) {
                         else "Ordinateur, niveau ${s.aiElo}. Bilan : $w victoire${if (w > 1) "s" else ""}, $d nulle${if (d > 1) "s" else ""}, $l défaite${if (l > 1) "s" else ""}"
                     },
                 ) {
-                    Text(
+                    // Une ligne chacun, réduits au besoin pour tenir à côté du filet et des quatre boutons.
+                    val title = MaterialTheme.typography.titleSmall
+                    BasicText(
                         when {
                             s.twoPlayers -> if (large) "2 joueurs" else "Partie à 2 joueurs"
                             large -> "${s.aiElo} ELO"
                             else -> "Ordinateur · ${s.aiElo}"
                         },
-                        color = c.text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = title, color = { c.text }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = title.fontSize, stepSize = 0.5.sp),
                     )
-                    Text(
+                    val small = MaterialTheme.typography.labelMedium
+                    // Grande police : le bilan ne tiendrait pas à côté du bouclier ; il reste dans l'historique et pour TalkBack.
+                    if (!large || s.twoPlayers) BasicText(
                         when {
                             s.twoPlayers -> if (large) "Hors ELO" else "Hors classement ELO"
                             large -> "$w V · $d N · $l D"
                             else -> "Bilan $w V · $d N · $l D"
                         },
-                        color = c.muted, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = small, color = { c.muted }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = small.fontSize, stepSize = 0.5.sp),
                     )
                 }
                 }
@@ -334,7 +350,7 @@ private fun liveStatus(s: PlayState, p1: String, p2: String): Pair<String, Tone>
     else if (s.line.size == 0 && s.fromPosition) "${s.origin.title} contre l'ordinateur (${s.aiElo} ELO). Vous jouez les $side. Partie d'entraînement : l'ELO ne change pas." +
         (if (s.coached) " Partie accompagnée : l'Ordinateur vous arrête avant une grosse erreur, $COACH_STOPS fois au plus." else "") to Tone.INFO
     else if (s.line.size == 0) "Nouvelle partie contre l'ordinateur (${s.aiElo} ELO). Vous jouez les $side : à vous de commencer !" +
-        (if (s.coached) " Filet de sécurité actif : l'Ordinateur arrête une gaffe avant qu'elle soit jouée (la partie ne compte alors plus pour l'ELO)." else "") to Tone.INFO
+        (if (s.coached) " Filet de sécurité actif : l'Ordinateur arrête une gaffe avant qu'elle soit jouée (bouclier en haut à gauche pour le couper)." else "") to Tone.INFO
     else "${check}À vous de jouer (les $side)." to Tone.INFO
 }
 
