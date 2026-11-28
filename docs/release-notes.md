@@ -1,3 +1,9 @@
+## ChessDuck 4.7.2 — « À refaire » en un toucher
+
+APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).
+
+- Problèmes : quand la pastille du bouton « Problèmes joués » indique des problèmes à refaire aujourd'hui, ce bouton ouvre directement l'onglet « À refaire ». Sans pastille, il s'ouvre comme avant sur « Récents ».
+
 ## ChessDuck 4.7.1 — un seul ELO, filet à portée de main
 
 APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).

@@ -104,6 +104,8 @@ fun PuzzlesScreen(
     var exporting by remember { mutableStateOf(false) }
     val exportScope = rememberCoroutineScope()
     var recentSheet by remember { mutableStateOf(false) }
+    // Onglet ouvert par « Problèmes joués » : « À refaire » quand des problèmes y sont dus aujourd'hui (la pastille).
+    var recentTab by remember { mutableIntStateOf(0) }
     val recents by vm.recents.collectAsStateWithLifecycle()
     val knownThemes by vm.knownThemes.collectAsStateWithLifecycle()
     val line = s.line
@@ -149,7 +151,7 @@ fun PuzzlesScreen(
                 val due = toRedo.count { it.second <= System.currentTimeMillis() }
                 DuckIconButton(
                     Icons.Rounded.History, "Problèmes joués : récents, à refaire, favoris" + if (due > 0) ", $due à refaire aujourd'hui" else "",
-                    { recentSheet = true }, enabled = recents.isNotEmpty() || toRedo.isNotEmpty() || bookmarks.isNotEmpty(),
+                    { recentTab = if (due > 0) 1 else 0; recentSheet = true }, enabled = recents.isNotEmpty() || toRedo.isNotEmpty() || bookmarks.isNotEmpty(),
                     badge = if (due > 0) "$due" else null,
                 )
                 DuckIconButton(Icons.Rounded.IosShare, "Exporter en image", { shareChoice = true })
@@ -254,7 +256,7 @@ fun PuzzlesScreen(
     if (recentSheet) {
         DuckSheet("Problèmes joués", { recentSheet = false }) {
             // Trois listes : les 50 derniers, ceux à refaire (manqués ou résolus avec une erreur), les favoris.
-            var tab by rememberSaveable { mutableIntStateOf(0) }
+            var tab by rememberSaveable { mutableIntStateOf(recentTab) }
             DuckSegmentedRow(listOf("Récents", "À refaire", "Favoris"), tab, { tab = it }, Modifier.fillMaxWidth().padding(bottom = 6.dp))
             val now = System.currentTimeMillis()
             when (tab) {

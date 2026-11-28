@@ -265,6 +265,25 @@ class AppRobolectricTest {
         shot("4i_bandeau_coups_grande_police")
     }
 
+    /** Un problème à refaire aujourd'hui : la pastille l'annonce, et « Problèmes joués » s'ouvre directement sur « À refaire ». */
+    @Test
+    fun duePuzzlesOpenTheRedoTab() {
+        val id = runBlocking {
+            val app = ApplicationProvider.getApplicationContext<ChessDuckApp>()
+            val p = app.db.puzzles().slice(1, 1).first()
+            // Abandonné il y a deux jours : il revenait le lendemain, il est donc dû.
+            com.ivanherboch.chessduck.data.RoomPuzzleRepository(app, app.db)
+                .recordAttempt(p.id, com.ivanherboch.chessduck.data.PuzzleOutcome.GAVE_UP, System.currentTimeMillis() - 2 * 86_400_000L)
+            p.id
+        }
+        settle(2500)
+        rule.onNodeWithText("Problèmes").performClick(); settle(2500)
+        desc("1 à refaire aujourd'hui").performClick(); settle(1000)
+        shot("3d_a_refaire_direct")
+        rule.onNodeWithText(id, substring = true).assertExists()
+        rule.onAllNodesWithText("À refaire").fetchSemanticsNodes().let { assertTrue("statut « À refaire » absent", it.size >= 2) }
+    }
+
     /** Ajoute une courte partie terminée à l'historique de l'application (mat du berger). */
     /**
      * Partie perdue par le joueur (Noirs) sur une gaffe : le cavalier en f6 permet le mat en f7. L'analyse est
