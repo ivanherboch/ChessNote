@@ -21,8 +21,8 @@ internal fun turn(v: Offset, degrees: Float): Offset {
 
 // Chapeau à fleurs, en unités du canard (tourné vers la gauche) : centre de la tête, distance de la base du chapeau à
 // ce centre (la base est sur le haut de la tête), taille et pas des fleurs.
-internal val HEAD = Offset(-0.18f, -0.66f)
-internal const val HAT_LIFT = 0.2f
+internal val HEAD = Offset(-0.18f, -0.69f)
+internal const val HAT_LIFT = 0.22f
 internal const val HAT_FLOWER = 0.42f
 internal const val HAT_STEP = 0.24f
 
