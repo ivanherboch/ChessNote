@@ -138,6 +138,10 @@ private const val FROG_IN_MS = 900
 private const val SURF_MS = 900
 private const val SURF_DELAY_MS = 120L
 
+/** Après le plouf, la grenouille chipe les fleurs du chapeau : début (fraction du plouf) et durée de sa tournée (ms). */
+private const val STEAL_START = 0.7f
+private const val STEAL_MS = 2700
+
 private val LilySaver = listSaver<LilyPondState, Long>(
     save = { listOf(it.duckSq.toLong(), it.sunkMask, it.lastFrom.toLong(), if (it.facingRight) 1L else 0L, it.flowerMask) },
     restore = { LilyPondState(it[0].toInt(), it[1], it[2].toInt(), it[3] == 1L, it.getOrElse(4) { LilyPondState.DEFAULT_FLOWERS }) },
@@ -183,6 +187,7 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
     val pick = remember { Animatable(1f) }
     val surf = remember { Animatable(1f) }
     val frogIn = remember { Animatable(1f) }
+    val steal = remember { Animatable(if (game.finished && !game.wonAll && game.frogCell >= 0) 1f else 0f) }
     // Case d'eau d'où la grenouille part surfer : celle que le canard avait quittée au saut précédent.
     var frogFrom by rememberSaveable { mutableIntStateOf(-1) }
     val waves = rememberInfiniteTransition(label = "mare")
@@ -229,10 +234,20 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
         }
         if (next.finished) scope.launch {
             endFx.snapTo(0f)
+            steal.snapTo(0f)
             // La fin attend que la dernière fleur soit sur le chapeau.
             delay(HOP_MS.toLong() + if (picked) PICK_MS.toLong() else 0L)
             // Salto de la grenouille à la fin de la partie, ponctué d'un « croâ ! ».
             if (next.frogCell >= 0) launch { delay(if (next.wonAll) 500L else (PLOUF_MS * 0.62f).toLong()); fb?.frogCroak() }
+            if (next.frogCell >= 0 && !next.wonAll) launch {
+                // Une fois les fleurs du chapeau retombées sur l'eau, la grenouille va les chiper une à une.
+                val start = (PLOUF_MS * STEAL_START).toLong()
+                val legs = next.flowers + 1
+                for (j in 0 until next.flowers) launch { delay(start + (STEAL_MS * (j + 0.65f) / legs).toLong()); fb?.pondFlower(0.35f) }
+                launch { delay(start + STEAL_MS); fb?.frogCroak() }
+                delay(start)
+                steal.animateTo(1f, tween(STEAL_MS, easing = LinearEasing))
+            }
             if (next.wonAll) {
                 fb?.pondRecord()
                 endFx.animateTo(1f, tween(2600, easing = LinearOutSlowInEasing))
@@ -250,7 +265,7 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
         game = LilyPondState.start()
         bestAtStart = max(storedBest, 0)
         frogFrom = -1
-        scope.launch { hop.snapTo(1f); sink.snapTo(1f); endFx.snapTo(0f); pick.snapTo(1f); surf.snapTo(1f); frogIn.snapTo(1f) }
+        scope.launch { hop.snapTo(1f); sink.snapTo(1f); endFx.snapTo(0f); pick.snapTo(1f); surf.snapTo(1f); frogIn.snapTo(1f); steal.snapTo(0f) }
     }
 
     // Une partie entamée et pas finie : on demande avant de la perdre (sinon, rien à perdre, on agit tout de suite).
@@ -263,7 +278,7 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
         // Mare encadrée d'herbe, comme l'échiquier du mode enfant dans son cadre.
         val frame = RoundedCornerShape(DuckRadius.Kid)
         Box(m.shadow(8.dp, frame).clip(frame).background(PondColors.grass).border(3.dp, PondColors.grassDark, frame).padding(6.dp)) {
-            PondBoard(game, hop, sink, endFx, pick, surf, frogIn, frogFrom, pulse, bob, flow, ::jump, Modifier.fillMaxSize().clip(RoundedCornerShape(DuckRadius.Kid - 6.dp)))
+            PondBoard(game, hop, sink, endFx, pick, surf, frogIn, steal, frogFrom, pulse, bob, flow, ::jump, Modifier.fillMaxSize().clip(RoundedCornerShape(DuckRadius.Kid - 6.dp)))
         }
     }
     val header: @Composable (Float) -> Unit = { z ->
@@ -782,6 +797,7 @@ private fun DrawScope.drawPlouf(
     hatDir: Float,
     leafFlower: Float,
     leafFlowerScale: Float,
+    stolen: Int,
 ) {
     val unit = cell * 0.74f
     val pi = PI.toFloat()
@@ -861,20 +877,13 @@ private fun DrawScope.drawPlouf(
     }
 
     // Les fleurs du chapeau, envolées au plongeon : en vol (dessinées après le canard), puis posées sur l'eau, où elles
-    // flottent en s'éloignant doucement (dessinées avant lui), chacune avec son rond dans l'eau.
+    // flottent en s'éloignant doucement (dessinées avant lui), chacune avec son rond dans l'eau. Celles que la
+    // grenouille a déjà chipées ([stolen], un bit par fleur) ne sont plus sur l'eau.
     val flight = { i: Int -> span(e, PLOUF_IMPACT + 0.03f * i, PLOUF_IMPACT + 0.26f + 0.03f * i) }
-    fun flowerSpot(i: Int): Offset {
-        val a = (200f + i * 360f / hat + noise(i, 23) * 30f) * pi / 180f
-        val d = cell * (0.62f + 0.2f * noise(i, 21))
-        val m = cell * 0.25f
-        return Offset((surface.x + cos(a) * d).coerceIn(m, size.width - m), (wl + sin(a) * d * 0.8f).coerceIn(m, size.height - m))
-    }
-    if (inWater) for (i in 0 until hat) if (flight(i) >= 1f) {
-        val spot = flowerSpot(i)
+    fun flowerSpot(i: Int) = ploufFlowerAt(i, hat, surface, cell, size, 0f)
+    if (inWater) for (i in 0 until hat) if (flight(i) >= 1f && (stolen ushr i) and 1 == 0) {
         val landed = PLOUF_IMPACT + 0.26f + 0.03f * i
-        val away = spot - surface
-        val len = away.getDistance().coerceAtLeast(1f)
-        val at = spot + away * (cell * 0.12f * span(e, landed, 1f) / len)
+        val at = ploufFlowerAt(i, hat, surface, cell, size, e)
         val kr = span(e, landed, landed + 0.2f)
         if (kr < 1f) drawCircle(PondColors.ripple, cell * (0.15f + 0.35f * kr), at, alpha = (1f - kr) * 0.8f, style = Stroke(cell * 0.025f))
         drawLotusTop(at, cell * 0.17f, i * 40f)
@@ -1208,6 +1217,125 @@ private fun DrawScope.drawSurfWave(pos: Offset, t: Offset, side: Offset, k: Floa
 }
 
 /**
+ * Fleur [i] (sur [n]) du chapeau, retombée sur l'eau après le plouf autour de la ligne d'eau du canard ([surface]) :
+ * son point de chute, puis sa lente dérive vers le large ([e] : avancement du plouf ; 0 donne le point de chute).
+ */
+private fun ploufFlowerAt(i: Int, n: Int, surface: Offset, cell: Float, area: Size, e: Float): Offset {
+    val a = (200f + i * 360f / n + noise(i, 23) * 30f) * PI.toFloat() / 180f
+    val d = cell * (0.62f + 0.2f * noise(i, 21))
+    val m = cell * 0.25f
+    val spot = Offset((surface.x + cos(a) * d).coerceIn(m, area.width - m), (surface.y + sin(a) * d * 0.8f).coerceIn(m, area.height - m))
+    val landed = PLOUF_IMPACT + 0.26f + 0.03f * i
+    val away = spot - surface
+    val len = away.getDistance().coerceAtLeast(1f)
+    return spot + away * (cell * 0.12f * span(e, landed, 1f) / len)
+}
+
+/** Tournée de la grenouille voleuse : de chez elle, la fleur la plus proche, puis la plus proche de celle-ci, etc. */
+private fun thiefRoute(home: Offset, spots: List<Offset>): IntArray {
+    val left = spots.indices.toMutableList()
+    var at = home
+    return IntArray(spots.size) {
+        val next = left.minBy { (spots[it] - at).getDistanceSquared() }
+        left.remove(next)
+        at = spots[next]
+        next
+    }
+}
+
+/** Avancement de la tournée ([steal] : 0 à 1) : étape en cours (une par fleur, plus le retour) et progrès dans l'étape. */
+private fun thiefLeg(steal: Float, n: Int): Pair<Int, Float> {
+    val seg = steal * (n + 1)
+    val leg = min(n, seg.toInt())
+    return leg to (seg - leg)
+}
+
+/** Fleurs que la grenouille a déjà retirées de l'eau (en début de cueillette de chaque étape). */
+private fun thiefTaken(steal: Float, n: Int): Int {
+    val (leg, u) = thiefLeg(steal, n)
+    return min(n, leg + if (leg < n && u >= 0.65f) 1 else 0)
+}
+
+/**
+ * Chapeau de fleurs de la grenouille, posé sur le haut de sa tête ([crown]) : même tour que celle du canard, à la même
+ * taille, qui se couche aussi plutôt que de sortir de la mare. La fleur du sommet s'écrase en se posant ([bounce]).
+ */
+private fun DrawScope.drawFrogHat(crown: Offset, lean: Float, n: Int, sway: Float, bounce: Float, cell: Float) {
+    val unit = cell * 0.74f
+    // Canard « virtuel » dont le chapeau partirait exactement du haut de la tête de la grenouille.
+    val a = crown - Offset(HEAD.x, HEAD.y - HAT_LIFT) * unit
+    val fall = hatFall(n, sway, (cell * 0.03f - a.y) / unit, if (crown.x < size.width / 2f) 1f else -1f) + lean
+    forEachHatFlower(n, sway, fall) { i, b, angle ->
+        val squash = if (i == n - 1) 1f - 0.35f * sin(PI.toFloat() * bounce) else 1f
+        drawLotusSide(a + b * unit, HAT_FLOWER * unit, angle, squash)
+    }
+}
+
+/** Haut de la tête de la grenouille assise sur [base], haute de [size], penchée de [lean] degrés. */
+private fun frogCrown(base: Offset, size: Float, lean: Float) = base + turn(Offset(0f, -0.98f * size), lean)
+
+/**
+ * La voleuse de fleurs, après le plouf ([steal] : 0 à 1) : de sa case d'eau ([home]), elle surfe jusqu'à chaque fleur
+ * du chapeau retombée sur l'eau ([spots], dans l'ordre de sa tournée), la ramasse d'un geste (la fleur s'envole sur sa
+ * tête, où la tour grandit), puis rentre chez elle, fièrement coiffée, pendant que le canard flotte, tête nue.
+ */
+private fun DrawScope.drawFrogThief(cell: Float, home: Offset, spots: List<Offset>, steal: Float, bobY: Float) {
+    val pi = PI.toFloat()
+    val n = spots.size
+    val size = cell * 0.56f
+    val board = cell * 0.8f
+    val unit = cell * 0.74f
+    val (leg, u) = thiefLeg(steal, n)
+    val from = if (leg == 0) home else spots[leg - 1]
+    val to = if (leg < n) spots[leg] else home
+    val travel = span(u, 0f, if (leg < n) 0.65f else 0.85f)
+    val ke = travel * travel * (3f - 2f * travel)
+    val d = to - from
+    val dist = d.getDistance()
+    var pos = from + d * ke
+    var heading = -8f
+    var lean = 0f
+    var arms = 0f
+    var squash = 1f
+    if (dist > 1f && travel > 0f && travel < 1f) {
+        val t = d / dist
+        val side = Offset(-t.y, t.x)
+        pos += side * (sin(pi * ke) * cell * 0.12f)
+        var motion = atan2(t.y, t.x) * 180f / pi
+        if (motion > 90f) motion -= 180f else if (motion < -90f) motion += 180f
+        heading = motion
+        lean = 12f * (if (t.x >= 0f) 1f else -1f) * sin(pi * travel)
+        arms = sin(pi * travel)
+        drawSurfWave(pos, t, side, travel, board, cell)
+    } else if (dist <= 1f || travel >= 1f) {
+        pos = to + Offset(0f, bobY)
+    }
+    // Cueillette : elle se penche, attrape la fleur, qui s'envole jusqu'au sommet de sa tour.
+    val taken = if (leg >= n) n else leg + if (u >= 0.95f) 1 else 0
+    val grab = if (leg < n) span(u, 0.65f, 0.95f) else 0f
+    if (grab > 0f && grab < 1f) {
+        squash = 1f - 0.18f * sin(pi * grab)
+        arms = sin(pi * grab)
+    }
+    drawOval(PondColors.ripple, pos - Offset(board * 0.62f, board * 0.14f), Size(board * 1.24f, board * 0.34f), alpha = 0.45f, style = Stroke(cell * 0.02f))
+    drawSurfLeaf(pos, board, heading)
+    val base = pos + Offset(0f, board * 0.02f)
+    drawFrog(base, size, lean, arms, 0f, false, squash)
+    val sway = (if (travel > 0f && travel < 1f) 6f * sin(pi * travel) else 0f) + bobY / cell * 40f
+    // La dernière fleur posée fait ployer la tour au début de l'étape suivante.
+    val bounce = if (leg in 1..n && u < 0.25f) span(u, 0f, 0.25f) else 0f
+    if (taken > 0) drawFrogHat(frogCrown(base, size * squash, lean), lean, taken, sway, bounce, cell)
+    if (grab > 0f && grab < 1f) {
+        // La fleur quitte l'eau en tournoyant et vole en cloche jusqu'au sommet de la tour.
+        val crown = frogCrown(base, size, lean)
+        val top = crown + Offset(0f, -HAT_STEP * unit * taken)
+        val g = grab * grab * (3f - 2f * grab)
+        val p = to + (top - to) * g + Offset(0f, -sin(pi * grab) * cell * 0.6f)
+        drawLotusSide(p, HAT_FLOWER * unit, 360f * g)
+    }
+}
+
+/**
  * La grenouille surfeuse, arrivée avec la 5e fleur. Au repos, elle est assise sur sa feuille morte dans la case d'eau
  * que le canard vient de quitter ([at]) ; elle flotte, cligne des yeux de temps en temps. À chaque saut du canard
  * ([surf] : 0 à 1), elle se lève, bras écartés, et surfe sur la vague du nénuphar qui coule, de son ancienne case
@@ -1225,6 +1353,7 @@ private fun DrawScope.drawFrogScene(
     bobY: Float,
     flow: Float,
     e: Float,
+    hat: Int = 0,
 ) {
     val pi = PI.toFloat()
     val size = cell * 0.56f
@@ -1318,6 +1447,8 @@ private fun DrawScope.drawFrogScene(
         drawSurfLeaf(top, board, heading)
         val blink = resting && cheer == 0f && (flow * 3.3f) % 1f < 0.03f
         drawFrog(top + Offset(0f, board * 0.02f), size, lean, arms, mouth, blink, squash)
+        // Chapeau chipé au canard : elle le porte fièrement, il se dandine au gré de l'eau.
+        if (hat > 0) drawFrogHat(frogCrown(top + Offset(0f, board * 0.02f), size * squash, lean), lean, hat, bobY / cell * 40f, 0f, cell)
     }
 }
 
@@ -1335,6 +1466,7 @@ private fun PondBoard(
     pick: Animatable<Float, *>,
     surf: Animatable<Float, *>,
     frogIn: Animatable<Float, *>,
+    steal: Animatable<Float, *>,
     frogFrom: Int,
     pulse: State<Float>,
     bob: State<Float>,
@@ -1444,10 +1576,21 @@ private fun PondBoard(
                     val anchor = Offset(pos.x, pos.y + cell * 0.21f - lift + bobY)
                     val plouf = g.finished && !g.wonAll
                     // Grenouille surfeuse (bouquet complet), dans l'eau, sous le canard et ses éclaboussures.
-                    if (g.frogCell >= 0) {
+                    // Après le plouf, elle chipe les fleurs du chapeau retombées sur l'eau, dans l'ordre de sa tournée.
+                    val st = if (plouf && g.frogCell >= 0) steal.value else 0f
+                    val ploufSurface = Offset(home.x, home.y + cell * 0.21f + bobY)
+                    val frogHome = cellCenter(g.frogCell.coerceAtLeast(0), cell) + Offset(0f, cell * 0.16f)
+                    val thief = if (st > 0f) {
+                        val spots = List(g.flowers) { ploufFlowerAt(it, g.flowers, ploufSurface, cell, size, e) }
+                        val route = thiefRoute(frogHome, List(g.flowers) { ploufFlowerAt(it, g.flowers, ploufSurface, cell, size, 0f) })
+                        route.map { spots[it] } to route
+                    } else null
+                    var stolen = 0
+                    if (thief != null) for (j in 0 until thiefTaken(st, g.flowers)) stolen = stolen or (1 shl thief.second[j])
+                    if (g.frogCell >= 0 && thief == null) {
                         val salto = if (plouf) span(e, 0.38f, 0.62f) else if (g.wonAll) span(e, 0.12f, 0.4f) else 0f
                         val cheer = when {
-                            plouf && e >= 0.62f -> 1f - span(e, 0.78f, 0.95f)
+                            plouf && e >= 0.62f -> 1f - span(e, 0.66f, STEAL_START)
                             g.wonAll && e >= 0.4f -> 1f - span(e, 0.7f, 0.9f)
                             else -> 0f
                         }
@@ -1460,7 +1603,12 @@ private fun PondBoard(
                     val hatDir = if ((if (mirror > 0f) size.width - anchor.x else anchor.x) >= cell * 1.5f) 1f else -1f
                     val fall = hatFall(g.flowers, sway, (cell * 0.03f - anchor.y) / unit, hatDir)
                     if (plouf) {
-                        drawPlouf(g, e, cell, home, homeR, pos, lift, bobY, flow.value, word, burst, ghost, hat, hatBounce, hatDir, leafFlower, leafFlowerScale)
+                        drawPlouf(g, e, cell, home, homeR, pos, lift, bobY, flow.value, word, burst, ghost, hat, hatBounce, hatDir, leafFlower, leafFlowerScale, stolen)
+                        // La voleuse passe devant tout le monde ; tournée finie, elle se repose chez elle, coiffée du chapeau.
+                        if (thief != null) {
+                            if (st < 1f) drawFrogThief(cell, frogHome, thief.first, st, bobY)
+                            else drawFrogScene(cell, g.frogCell, frogFrom, 1f, 1f, 0f, 0f, bobY, fl, e, hat = g.flowers)
+                        }
                     } else {
                         // Nénuphar sous le caneton : petit rebond à l'atterrissage.
                         val b = if (t > 0.78f) sin(PI * (t - 0.78f) / 0.22f).toFloat() else 0f
@@ -1513,7 +1661,7 @@ private fun PondBoard(
                             1 -> "canard, 1 fleur sur la tête"
                             else -> "canard, ${game.flowers} fleurs sur la tête"
                         }
-                        sq == game.frogCell -> "eau, une grenouille"
+                        sq == game.frogCell -> if (game.finished && !game.wonAll) "eau, une grenouille coiffée de vos fleurs" else "eau, une grenouille"
                         game.isSunk(sq) -> "eau"
                         sq in legal -> if (game.hasFlower(sq)) "nénuphar atteignable, avec une fleur" else "nénuphar atteignable"
                         else -> if (game.hasFlower(sq)) "nénuphar, avec une fleur" else "nénuphar"

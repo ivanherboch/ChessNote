@@ -100,6 +100,7 @@ data class LilyPondState(
             if (s.wonAll) "Les 64 nénuphars ! ${rank(64)} Les ${s.flowers} fleurs du chapeau deviennent une couronne."
             else "Plouf ! Plus aucun nénuphar à portée d'ailes… ${s.visitedCount} sur 64 : ${rank(s.visitedCount)}." + when (s.flowers) {
                 0 -> ""
+                FLOWER_COUNT -> " La grenouille surfeuse vous a chipé vos $FLOWER_COUNT fleurs !"
                 1 -> " Chapeau : 1 fleur !"
                 else -> " Chapeau : ${s.flowers} fleurs !"
             }

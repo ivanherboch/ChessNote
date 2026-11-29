@@ -84,6 +84,10 @@ class LilyPondTest {
         val two = splash.copy(flowerMask = (1L shl 10) or (1L shl 17))
         assertTrue(LilyPondState.verdict(two).endsWith("Chapeau : 2 fleurs !"))
         assertFalse(LilyPondState.verdict(splash.copy(flowerMask = 1L shl 40)).contains("Chapeau"))
+        // Bouquet complet : la grenouille surfeuse chipe les 5 fleurs après le plouf.
+        val five = (1L shl 10) or (1L shl 17) or (1L shl 30) or (1L shl 40) or (1L shl 50)
+        val robbed = LilyPondState(0, five, 10, true, five)
+        assertTrue(robbed.finished && robbed.frogCell == 10 && LilyPondState.verdict(robbed).endsWith("vous a chipé vos 5 fleurs !"))
     }
 
     /**

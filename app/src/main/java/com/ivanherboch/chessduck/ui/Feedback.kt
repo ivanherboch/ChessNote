@@ -116,8 +116,8 @@ class Feedback(context: Context) : Closeable {
     }
 
     /** Fleur cueillie pour le chapeau : « pop », puis deux notes de clochette quand elle s'y pose. */
-    fun pondFlower() {
-        play(flowerId, 0.6f)
+    fun pondFlower(volume: Float = 0.6f) {
+        play(flowerId, volume)
         buzz(VibrationEffect.createOneShot(12, 70))
     }
 
