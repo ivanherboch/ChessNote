@@ -60,6 +60,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ivanherboch.chessduck.data.SettingsRepository
+import com.ivanherboch.chessduck.data.AppUpdates
+import com.ivanherboch.chessduck.data.AppRelease
+import com.ivanherboch.chessduck.data.UpdateCheck
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import com.ivanherboch.chessduck.ui.Narrator
 import com.ivanherboch.chessduck.ui.ButtonVariant
 import com.ivanherboch.chessduck.ui.DuckButton
@@ -159,7 +171,7 @@ private fun VoiceSwitch(title: String, description: String, checked: Boolean, vo
  * Les réglages sont écrits dans [scope], la portée de l'application : fermer le tiroir n'annule jamais l'écriture.
  */
 @Composable
-fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: CoroutineScope, onClose: () -> Unit) {
+fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: CoroutineScope, updates: AppUpdates, onClose: () -> Unit) {
     val settings by prefs.settings.collectAsStateWithLifecycle(initialValue = null)
     // Une voix française hors-ligne est-elle installée ? (null tant que le moteur n'a pas répondu)
     val voice by narrator.available.collectAsStateWithLifecycle()
@@ -183,7 +195,38 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) pendingImport = uri }
+    // Mise à jour : ChessDuck n'est pas sur le Play Store ; chaque version est publiée sur GitHub avec son APK.
+    val uiScope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var updateMessage by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<AppRelease?>(null) }
+    val checkNow: () -> Unit = {
+        if (!checking) uiScope.launch {
+            checking = true
+            updateMessage = null
+            val r = updates.check()
+            val now = System.currentTimeMillis()
+            when (r) {
+                is UpdateCheck.Available -> {
+                    prefs.setUpdateCheck(now, r.release.version)
+                    prefs.setUpdateSeen(r.release.version)
+                    found = r.release
+                }
+                UpdateCheck.UpToDate -> {
+                    prefs.setUpdateCheck(now, "")
+                    updateMessage = "Vous avez la dernière version (${updates.currentVersion})."
+                }
+                UpdateCheck.Offline -> updateMessage = "Pas de connexion : réessayez plus tard."
+                UpdateCheck.Failed -> updateMessage = "La recherche n'a pas abouti : réessayez plus tard."
+            }
+            checking = false
+        }
+    }
+    val newer = st.updateAvailable.takeIf { AppUpdates.isNewer(it, updates.currentVersion) }
+    // Les Paramètres ouverts, la nouvelle version est vue : la pastille de l'icône s'efface.
+    LaunchedEffect(newer) { if (newer != null && newer != st.updateSeen) prefs.setUpdateSeen(newer) }
     DuckSheet("Paramètres", onClose) {
+        if (newer != null) UpdateBanner(newer, checking, checkNow)
         // Le mode enfant change toute l'application : c'est le premier choix proposé.
         SectionTitle("Mode enfant")
         DuckButton(
@@ -249,8 +292,19 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
         BoardThemePicker(BoardTheme.of(st.boardTheme)) { t -> scope.launch { prefs.setBoardTheme(t.ordinal) } }
 
         SectionTitle("À propos")
+        Text("Version $version", color = c.text, style = MaterialTheme.typography.titleSmall)
+        DuckButton(
+            if (checking) "Recherche en cours…" else "Rechercher une mise à jour", checkNow, Modifier.fillMaxWidth().padding(top = 6.dp),
+            enabled = !checking, variant = ButtonVariant.OUTLINED, icon = Icons.Rounded.Download,
+        )
+        updateMessage?.let { Text(it, color = c.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
+        SwitchRow(
+            "Rechercher les mises à jour chaque semaine",
+            "Au lancement, au plus une fois par semaine. ChessDuck lit seulement le numéro de la dernière version publiée sur GitHub ; rien n'est envoyé.",
+            st.autoUpdateCheck,
+        ) { v -> scope.launch { prefs.setAutoUpdateCheck(v) } }
         Text(
-            "ChessDuck fonctionne 100 % hors-ligne. Moteur : Stockfish 11 (GPLv3). Problèmes : base ouverte Lichess (CC0). " +
+            "ChessDuck fonctionne hors-ligne : seule la recherche de mise à jour contacte GitHub. Moteur : Stockfish 11 (GPLv3). Problèmes : base ouverte Lichess (CC0). " +
                 "Pièces : série classique de Cburnett et pièce féerique Girafe, Wikimedia Commons (CC BY-SA 3.0). " +
                 "Icônes : Material Icons (Apache 2.0). Police du mode enfant : Fredoka (OFL).",
             color = c.muted, style = MaterialTheme.typography.bodySmall,
@@ -285,6 +339,7 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
         )
     }
+    found?.let { r -> UpdateDialog(r, onDownload = { openLink(context, r.apkUrl); found = null }, onDismiss = { found = null }) }
     if (resetElo) ConfirmDialog(
         "Réinitialiser votre ELO ?", "Votre ELO repartira de $DEFAULT_ELO. L'historique des parties et les problèmes résolus sont conservés.",
         "Réinitialiser", { resetElo = false; scope.launch { prefs.setElo(DEFAULT_ELO) } }, { resetElo = false },
@@ -377,4 +432,55 @@ private fun PaletteOption(palette: DuckPalette, selected: Boolean, onSelect: () 
             colors = RadioButtonDefaults.colors(selectedColor = c.goldRole.fill, unselectedColor = c.outlineStrong),
         )
     }
+}
+
+/** Bandeau en tête des Paramètres : une nouvelle version a été trouvée ; « Voir » affiche ses nouveautés. */
+@Composable
+private fun UpdateBanner(version: String, checking: Boolean, onSee: () -> Unit) {
+    val c = LocalDuck.current
+    val shape = RoundedCornerShape(DuckRadius.M)
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(shape).background(c.greenRole.fill.copy(alpha = if (c.dark) 0.18f else 0.12f))
+            .border(1.dp, c.green, shape).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "ChessDuck $version est disponible", color = c.text, style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        DuckButton(if (checking) "…" else "Voir", onSee, enabled = !checking, accent = c.green, filled = true, icon = Icons.Rounded.Download)
+    }
+}
+
+/** Nouvelle version : ses nouveautés, et le téléchargement de l'APK (dans le navigateur). */
+@Composable
+private fun UpdateDialog(release: AppRelease, onDownload: () -> Unit, onDismiss: () -> Unit) {
+    val c = LocalDuck.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ChessDuck ${release.version} est disponible", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (release.notes.isNotEmpty()) {
+                    Text("Nouveautés", style = MaterialTheme.typography.titleSmall)
+                    for (n in release.notes) Text("• $n", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                }
+                Text(
+                    "Le fichier s'ouvre dans votre navigateur. Une fois téléchargé, touchez-le puis « Mettre à jour » : votre " +
+                        "progression est conservée. La première fois, Android demande d'autoriser l'installation depuis le navigateur.",
+                    color = c.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDownload) { Text("Télécharger", color = c.greenRole.text, style = MaterialTheme.typography.labelLarge) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Plus tard", color = c.text, style = MaterialTheme.typography.labelLarge) } },
+        containerColor = c.surface,
+        titleContentColor = c.text,
+        textContentColor = c.text,
+    )
+}
+
+/** Ouvre [url] dans le navigateur (sans effet si aucun navigateur n'est installé). */
+private fun openLink(context: android.content.Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

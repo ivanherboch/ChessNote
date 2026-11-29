@@ -1,6 +1,7 @@
 package com.ivanherboch.chessduck
 
 import com.ivanherboch.chessduck.data.UserBackup
+import com.ivanherboch.chessduck.data.AppUpdates
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.ViewModelProvider
@@ -47,6 +48,10 @@ class AppContainer(context: Context, val scope: CoroutineScope) {
     val lessons: LessonProgressRepository by lazy { RoomLessonProgressRepository(db) }
     /** Export et import de la progression (Paramètres, « Sauvegarde hors-ligne »). */
     val backup: UserBackup by lazy { UserBackup(db, prefs) }
+    /** Recherche de mise à jour (releases GitHub), seul accès réseau de l'application. */
+    val updates: AppUpdates by lazy {
+        AppUpdates(runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName }.getOrNull().orEmpty())
+    }
     private val engineLazy = lazy { Stockfish(appContext) }
     val engine: ChessEngine by engineLazy
     private val analysisLazy = lazy { GameAnalysisService(engine, games, scope) }

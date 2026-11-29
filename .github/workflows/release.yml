@@ -1,6 +1,7 @@
 name: Publier la release APK
 
-# Dès qu'un APK est poussé dans releases/, une release GitHub « vX.Y.Z » est créée (ou mise à jour) avec ce fichier.
+# Dès qu'un APK est poussé dans releases/, une release GitHub « vX.Y.Z » est créée (ou mise à jour) avec ce fichier,
+# plus une copie nommée ChessDuck.apk : le lien …/releases/latest/download/ChessDuck.apk mène toujours à la dernière version.
 on:
   push:
     paths:
@@ -22,8 +23,9 @@ jobs:
           apk=$(ls releases/ChessDuck-*.apk | sort -V | tail -1)
           version=$(basename "$apk" .apk | sed 's/^ChessDuck-//')
           tag="v$version"
+          cp "$apk" ChessDuck.apk
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$apk" --clobber
+            gh release upload "$tag" "$apk" ChessDuck.apk --clobber
           else
-            gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "ChessDuck $version" --notes-file docs/release-notes.md
+            gh release create "$tag" "$apk" ChessDuck.apk --target "$GITHUB_SHA" --title "ChessDuck $version" --notes-file docs/release-notes.md
           fi

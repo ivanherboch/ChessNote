@@ -24,6 +24,8 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicText
 import kotlinx.coroutines.CoroutineScope
 import com.ivanherboch.chessduck.data.SettingsRepository
+import com.ivanherboch.chessduck.data.AppUpdates
+import com.ivanherboch.chessduck.data.weeklyUpdateCheck
 import com.ivanherboch.chessduck.ui.Narrator
 import com.ivanherboch.chessduck.ui.DuckPalette
 import com.ivanherboch.chessduck.ui.BoardTheme
@@ -177,7 +179,7 @@ class MainActivity : ComponentActivity() {
                         LocalIsTwoPane provides isTwoPane(maxWidth, maxHeight), LocalBoardRight provides st.boardRight,
                         LocalCompactHeight provides (isTwoPane(maxWidth, maxHeight) && isCompactHeight(maxHeight)),
                     ) {
-                        MainScreen(st, app.container.settings, app.container.narrator, app.scope)
+                        MainScreen(st, app.container.settings, app.container.narrator, app.scope, app.container.updates)
                     }
                 }
             }
@@ -217,9 +219,19 @@ private fun TabLabel(t: TabSpec, maxLines: Int = Int.MAX_VALUE) {
 }
 
 @Composable
-fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, appScope: CoroutineScope) {
+fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, appScope: CoroutineScope, updates: AppUpdates) {
     val c = LocalDuck.current
     val fb = LocalFeedback.current
+    // Recherche hebdomadaire de mise à jour (si activée) : en arrière-plan, au lancement, une semaine au moins après la
+    // dernière recherche aboutie. Hors connexion, on réessaiera au prochain lancement.
+    LaunchedEffect(updates) { prefs.weeklyUpdateCheck(updates, System.currentTimeMillis()) }
+    // Nouvelle version trouvée et pas encore montrée : pastille sur l'icône Paramètres.
+    val updateBadge by remember(prefs) {
+        prefs.settings.map { it.updateAvailable.takeIf { v -> AppUpdates.isNewer(v, updates.currentVersion) && v != it.updateSeen } }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val settingsLabel = if (updateBadge != null) "Paramètres, mise à jour disponible" else "Paramètres"
+    val settingsBadge = updateBadge?.let { "1" }
     // L'application s'ouvre sur l'Académie : le parcours d'apprentissage est la porte d'entrée.
     var tab by rememberSaveable { mutableIntStateOf(1) }
     var showSettings by remember { mutableStateOf(false) }
@@ -314,7 +326,7 @@ fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, app
                 autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = titleStyle.fontSize, stepSize = 0.5.sp),
                 modifier = Modifier.padding(start = 8.dp, end = 8.dp).weight(1f).semantics { heading() },
             )
-            DuckIconButton(Icons.Rounded.Settings, "Paramètres", { showSettings = true })
+            DuckIconButton(Icons.Rounded.Settings, settingsLabel, { showSettings = true }, badge = settingsBadge)
         }
     }
     // Passerelles entre onglets : une demande en attente, consommée puis effacée par l'onglet d'arrivée.
@@ -402,7 +414,7 @@ fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, app
                         ) {
                             mascot(Modifier.padding(top = 6.dp, bottom = 2.dp))
                             items()
-                            DuckIconButton(Icons.Rounded.Settings, "Paramètres", { showSettings = true }, Modifier.padding(vertical = 4.dp))
+                            DuckIconButton(Icons.Rounded.Settings, settingsLabel, { showSettings = true }, Modifier.padding(vertical = 4.dp), badge = settingsBadge)
                         }
                     } else {
                         Spacer(Modifier.weight(1f))
@@ -438,7 +450,7 @@ fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, app
         }
     }
 
-    if (showSettings) SettingsSheet(prefs, narrator, appScope) { showSettings = false }
+    if (showSettings) SettingsSheet(prefs, narrator, appScope, updates) { showSettings = false }
     // Plein écran, par-dessus les onglets (sans en-tête ni barre de navigation) ; il capte tous les touchers.
     if (showPond) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
         LilyPondScreen(prefs) { showPond = false }

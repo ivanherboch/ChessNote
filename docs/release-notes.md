@@ -1,3 +1,12 @@
+## ChessDuck 4.10.0 — mises à jour depuis l'application
+
+APK Android signé, hors-ligne (seule la recherche de mise à jour contacte GitHub) ; Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64.
+
+- Paramètres > À propos : « Rechercher une mise à jour ». ChessDuck compare sa version à la dernière publiée sur GitHub. S'il en existe une plus récente, il affiche ses nouveautés et propose de la télécharger : le fichier s'ouvre dans le navigateur, puis « Mettre à jour » l'installe par-dessus, progression conservée.
+- Recherche automatique chaque semaine, au lancement, à activer au même endroit (désactivée par défaut). Une nouvelle version est signalée par une pastille sur l'icône Paramètres et un bandeau en tête des Paramètres.
+- Seule la recherche de mise à jour utilise Internet : elle lit le numéro de la dernière version publiée, rien n'est envoyé. Tout le reste fonctionne hors-ligne.
+- Lien permanent vers la dernière version : https://github.com/ivanherboch/ChessNote/releases/latest/download/ChessDuck.apk
+
 ## ChessDuck 4.9.0 — finitions
 
 APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).

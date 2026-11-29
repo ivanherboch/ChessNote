@@ -1,7 +1,8 @@
 # ChessDuck 🦆♞
 
 Application Android francophone d'apprentissage, d'entraînement et de jeu aux échecs,
-100 % hors-ligne : Kotlin, Jetpack Compose, Material 3, Room, DataStore, Coroutines et Stockfish embarqué.
+hors-ligne (seule la recherche de mise à jour contacte GitHub) : Kotlin, Jetpack Compose, Material 3, Room, DataStore,
+Coroutines et Stockfish embarqué.
 
 | Module | Contenu |
 |---|---|
@@ -17,7 +18,13 @@ Téléphone : portrait, ou paysage compact (rail de navigation, sans en-tête). 
 réglages) dans un fichier JSON et la réimporte, sans réseau ni permission. La base des problèmes est exclue de la
 sauvegarde Android (plus de 25 Mo), qui garde ainsi les réglages.
 
-Chaque APK poussé dans `releases/` est publié automatiquement en release GitHub (`.github/workflows/release.yml`).
+**Mises à jour** : l'application n'est pas sur le Play Store. Paramètres > À propos > « Rechercher une mise à jour »
+compare la version installée à la dernière release GitHub et propose de télécharger l'APK (installation par-dessus,
+progression conservée) ; une recherche hebdomadaire peut être activée au même endroit (désactivée par défaut). Lien
+permanent vers la dernière version : https://github.com/ivanherboch/ChessNote/releases/latest/download/ChessDuck.apk
+
+Chaque APK poussé dans `releases/` est publié automatiquement en release GitHub (`.github/workflows/release.yml`),
+avec sa copie `ChessDuck.apk` pour le lien permanent.
 Chaque push et chaque pull request lancent tous les tests (`.github/workflows/ci.yml`).
 
 ## Compiler

@@ -104,6 +104,14 @@ data class Settings(
     val notationBest: Int = 0,
     /** Meilleur parcours de nénuphars (sur 64). */
     val lilyBest: Int = 0,
+    /** Recherche automatique de mise à jour, au plus une fois par semaine (désactivée par défaut). */
+    val autoUpdateCheck: Boolean = false,
+    /** Dernière recherche aboutie (horodatage) ; la recherche hebdomadaire attend une semaine après elle. */
+    val lastUpdateCheck: Long = 0L,
+    /** Version plus récente trouvée par la dernière recherche (vide sinon). */
+    val updateAvailable: String = "",
+    /** Version dont la mise à jour a déjà été montrée : la pastille des Paramètres ne la signale plus. */
+    val updateSeen: String = "",
     val haptics: Boolean = true,
     val sound: Boolean = true,
     /** Lecture à voix haute des commentaires de l'Académie (mode Guidé). */
@@ -176,6 +184,10 @@ class Prefs(private val context: Context) : SettingsRepository {
         val confirm = booleanPreferencesKey("confirm_actions")
         val notationBest = intPreferencesKey("notation_best_streak")
         val lilyBest = intPreferencesKey("lily_best")
+        val autoUpdateCheck = booleanPreferencesKey("auto_update_check")
+        val lastUpdateCheck = longPreferencesKey("last_update_check")
+        val updateAvailable = stringPreferencesKey("update_available")
+        val updateSeen = stringPreferencesKey("update_seen")
         val haptics = booleanPreferencesKey("haptics")
         val sound = booleanPreferencesKey("sound")
         val narration = booleanPreferencesKey("narration")
@@ -236,6 +248,10 @@ class Prefs(private val context: Context) : SettingsRepository {
             confirmActions = p[K.confirm] ?: true,
             notationBest = p[K.notationBest] ?: 0,
             lilyBest = p[K.lilyBest] ?: 0,
+            autoUpdateCheck = p[K.autoUpdateCheck] ?: false,
+            lastUpdateCheck = p[K.lastUpdateCheck] ?: 0L,
+            updateAvailable = p[K.updateAvailable] ?: "",
+            updateSeen = p[K.updateSeen] ?: "",
             haptics = p[K.haptics] ?: true,
             sound = p[K.sound] ?: true,
             narration = p[K.narration] ?: false,
@@ -282,6 +298,11 @@ class Prefs(private val context: Context) : SettingsRepository {
     override suspend fun setConfirmActions(v: Boolean) { context.store.edit { it[K.confirm] = v } }
     override suspend fun setNotationBest(v: Int) { context.store.edit { if (v > (it[K.notationBest] ?: 0)) it[K.notationBest] = v } }
     override suspend fun setLilyBest(v: Int) { context.store.edit { if (v > (it[K.lilyBest] ?: 0)) it[K.lilyBest] = v } }
+    override suspend fun setAutoUpdateCheck(v: Boolean) { context.store.edit { it[K.autoUpdateCheck] = v } }
+    override suspend fun setUpdateCheck(at: Long, available: String) {
+        context.store.edit { it[K.lastUpdateCheck] = at; it[K.updateAvailable] = available }
+    }
+    override suspend fun setUpdateSeen(version: String) { context.store.edit { it[K.updateSeen] = version } }
     override suspend fun setHaptics(v: Boolean) { context.store.edit { it[K.haptics] = v } }
     override suspend fun setSound(v: Boolean) { context.store.edit { it[K.sound] = v } }
     override suspend fun setAcademyLevel(v: Int) { context.store.edit { it[K.academyLevel] = v.coerceIn(1, 5) } }

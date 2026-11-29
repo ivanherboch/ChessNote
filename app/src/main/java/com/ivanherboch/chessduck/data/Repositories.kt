@@ -13,6 +13,12 @@ interface SettingsRepository {
     suspend fun setNotationBest(v: Int)
     /** Meilleur parcours de nénuphars : gardé seulement s'il dépasse le précédent. */
     suspend fun setLilyBest(v: Int)
+    /** Recherche hebdomadaire de mise à jour activée ou non. */
+    suspend fun setAutoUpdateCheck(v: Boolean)
+    /** Recherche de mise à jour aboutie à [at] ; [available] : version plus récente trouvée (vide sinon). */
+    suspend fun setUpdateCheck(at: Long, available: String)
+    /** La mise à jour [version] a été montrée : la pastille des Paramètres s'efface. */
+    suspend fun setUpdateSeen(version: String)
     suspend fun setNotationLevel(v: Int)
     suspend fun setLesson(v: Int)
     /** Palier de l'Académie (1 à 5). */

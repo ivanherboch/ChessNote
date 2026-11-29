@@ -1203,6 +1203,9 @@ class AppRobolectricTest {
         // Section « Couleurs de l'application » (sous les pseudos) : 5 palettes avec aperçu, puis les couleurs de l'échiquier.
         rule.onNodeWithText("Bleu-Orange").performScrollTo(); settle(600); shot("5c_palettes_jour")
         rule.onNodeWithText("Réinitialiser mon ELO").performScrollTo(); settle(600); shot("5e_parametres_bas")
+        // Mise à jour : bouton à la demande et recherche hebdomadaire (désactivée par défaut), sans réseau dans le test.
+        rule.onNodeWithText("Rechercher une mise à jour").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Rechercher les mises à jour chaque semaine").performScrollTo(); settle(400); shot("5f_mise_a_jour")
         rule.onNodeWithText("Activer le mode enfant").performScrollTo().performClick(); settle(1500); shot("9_enfant")
         // Retourner l'échiquier (barre de commandes, à côté des flèches) : les Noirs passent en bas, puis retour.
         desc("Retourner l'échiquier").performClick(); settle(800); shot("9_enfant_retourne")
