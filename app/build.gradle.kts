@@ -21,8 +21,8 @@ android {
         applicationId = "com.ivanherboch.chessduck"
         minSdk = 26
         targetSdk = 35
-        versionCode = 139
-        versionName = "4.10.2"
+        versionCode = 140
+        versionName = "4.10.3"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 

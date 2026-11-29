@@ -1076,103 +1076,209 @@ private fun DrawScope.drawSurfLeaf(c: Offset, length: Float, heading: Float) {
     }
 }
 
-/** Point d'une courbe de Bézier quadratique ([a] → [b], contrôle [c]) au paramètre [t]. */
-private fun quad(a: Offset, c: Offset, b: Offset, t: Float): Offset {
-    val m = 1f - t
-    return a * (m * m) + c * (2f * m * t) + b * (t * t)
+/** Position de la planche sur sa course ([ke] : 0 à 1, adouci) : de [a] vers [a] + [d], en légère courbe ([bow], px). */
+private fun surfPos(a: Offset, d: Offset, bow: Float, ke: Float): Offset {
+    val u = d / d.getDistance()
+    return a + d * ke + Offset(-u.y, u.x) * (sin(PI.toFloat() * ke) * bow)
+}
+
+/** Direction de la planche (unitaire) au même point de sa course : elle suit la tangente de la courbe (carve). */
+private fun surfDir(d: Offset, bow: Float, ke: Float): Offset {
+    val u = d / d.getDistance()
+    val tg = d + Offset(-u.y, u.x) * (PI.toFloat() * cos(PI.toFloat() * ke) * bow)
+    return tg / tg.getDistance()
+}
+
+/** Demi-angle du sillage en V de tout ce qui file sur l'eau (angle de Kelvin, 19,5°), en tangente. */
+private const val KELVIN = 0.354f
+
+/** Longueur du sillage derrière la planche, en cases. */
+private const val WAKE_CELLS = 1.5f
+
+/** Un point du sillage : l'arrière de la planche à un instant passé ([at]), sa direction alors, sa distance (px) derrière. */
+private class WakePoint(val at: Offset, val dir: Offset, val behind: Float)
+
+/**
+ * Trace laissée par l'arrière de la planche ([stern] px derrière son centre) : ses positions passées le long de la
+ * course, de maintenant vers le départ, sur au plus [length] px (rien avant le départ).
+ */
+private fun surfTrail(a: Offset, d: Offset, bow: Float, ke: Float, stern: Float, length: Float): List<WakePoint> {
+    val out = ArrayList<WakePoint>()
+    val n = 40
+    var behind = 0f
+    var last: Offset? = null
+    for (j in 0..n) {
+        val kk = ke * (1f - j.toFloat() / n)
+        val dir = surfDir(d, bow, kk)
+        val at = surfPos(a, d, bow, kk) - dir * stern
+        last?.let { behind += (at - it).getDistance() }
+        if (behind > length && last != null) {
+            // Dernier point ramené pile à la longueur du sillage.
+            val over = behind - length
+            val seg = (at - last).getDistance().coerceAtLeast(1e-3f)
+            out += WakePoint(at + (last - at) * (over / seg), dir, length)
+            break
+        }
+        out += WakePoint(at, dir, behind)
+        last = at
+    }
+    return out
 }
 
 /**
- * La vague que surfe la grenouille ([k] : 0 à 1 sur la course), dessinée derrière sa planche ([pos], direction [t],
- * perpendiculaire [side]) :
- * - elle se forme, enfle puis s'écroule (amplitude) ;
- * - un sillage en V (angle de Kelvin) s'ouvre derrière la planche, avec des vaguelettes en travers ;
- * - le corps de la vague est un croissant d'eau turquoise en dégradé qui épouse l'arrière de la planche, un creux plus
- *   sombre derrière lui ;
- * - sa crête est une écume bouillonnante (bulles qui s'agitent) d'où partent des embruns ;
- * - au nez de la planche, de petites gerbes selon la vitesse.
+ * Sillage de la planche de surf ([k] : 0 à 1 sur la course), dans l'eau, sous les nénuphars. Comme derrière tout ce
+ * qui file sur l'eau, c'est un V (angle de Kelvin, 19,5° de chaque côté) qui part de l'arrière de la planche et suit la
+ * course déjà parcourue ([trail]), donc se courbe avec elle :
+ * - chaque bras est une vague : eau turquoise soulevée côté intérieur, creux sombre dehors, crête d'écume continue
+ *   près de la planche qui se défait plus loin en courtes vaguelettes en échelon, plus ouvertes que le bras ;
+ * - entre les bras, des vagues transversales en arc, et au milieu une traînée d'écume qui bouillonne ;
+ * - tout s'efface vers l'arrière, se forme au départ et retombe à l'arrivée.
  */
-private fun DrawScope.drawSurfWave(pos: Offset, t: Offset, side: Offset, k: Float, board: Float, cell: Float) {
-    val pi = PI.toFloat()
+private fun DrawScope.drawSurfWake(trail: List<WakePoint>, k: Float, cell: Float) {
     fun smooth(x: Float) = x * x * (3f - 2f * x)
-    val amp = smooth(span(k, 0f, 0.22f)) * (1f - smooth(span(k, 0.78f, 1f)))
+    val amp = smooth(span(k, 0f, 0.15f)) * (1f - smooth(span(k, 0.8f, 1f)))
+    if (amp <= 0.01f || trail.size < 2) return
+    val length = cell * WAKE_CELLS
+    val head = trail.first().at
+    // Fondu le long du sillage (de l'arrière de la planche vers le bout du sillage, même s'il est encore court).
+    val tail = head + (trail.last().at - head) * (length / trail.last().behind.coerceAtLeast(1f))
+    fun fading(c: Color, vararg stops: Pair<Float, Float>) =
+        Brush.linearGradient(*stops.map { (at, a) -> at to c.copy(alpha = a) }.toTypedArray(), start = head, end = tail)
+    fun across(p: WakePoint) = Offset(-p.dir.y, p.dir.x)
+    for (arm in floatArrayOf(-1f, 1f)) {
+        // Bras du V : à [extra] px de sa ligne, vers l'extérieur (positif) ou l'intérieur (négatif) ; la ligne ondule un
+        // peu, et ses ondulations glissent avec le temps.
+        fun armAt(p: WakePoint, extra: Float): Offset {
+            val b = p.behind / cell
+            val wave = cell * (0.008f * sin(b * 9f + arm * 1.3f - k * 6f) + 0.005f * sin(b * 23f + arm * 2.1f + k * 9f))
+            return p.at + across(p) * (arm * (cell * 0.09f + p.behind * KELVIN + extra + wave))
+        }
+        // Largeur irrégulière de l'écume : épaisse par endroits, presque rompue à d'autres.
+        fun froth(p: WakePoint) = 0.65f + 0.35f * sin(p.behind / cell * 14f + arm * 0.7f + k * 5f)
+        fun line(extra: Float) = Path().apply { trail.forEachIndexed { i, p -> val q = armAt(p, extra); if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y) } }
+        fun ribbon(outer: (Float) -> Float, inner: (Float) -> Float) = Path().apply {
+            trail.forEachIndexed { i, p -> val q = armAt(p, outer(p.behind / length)); if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y) }
+            for (i in trail.indices.reversed()) { val q = armAt(trail[i], inner(trail[i].behind / length)); lineTo(q.x, q.y) }
+            close()
+        }
+        drawPath(line(cell * 0.045f), fading(PondColors.rippleShade, 0f to 0.3f * amp, 0.6f to 0.12f * amp, 1f to 0f), style = Stroke(cell * 0.03f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(ribbon({ 0f }, { f -> -cell * (0.025f + 0.06f * (1f - f)) }), fading(PondColors.surfWave, 0f to 0.55f * amp, 0.45f to 0.18f * amp, 1f to 0f))
+        fun frothAt(f: Float) = froth(trail.minBy { abs(it.behind / length - f) })
+        drawPath(
+            ribbon({ f -> cell * (0.004f + 0.02f * (1f - f)) * frothAt(f) }, { f -> -cell * (0.004f + 0.014f * (1f - f)) * frothAt(f) }),
+            fading(Color.White, 0f to 0.95f * amp, 0.3f to 0.5f * amp, 0.55f to 0f),
+        )
+        // Vaguelettes en échelon : quelques courtes crêtes, irrégulières, qui s'écartent du bras vers l'arrière, surtout
+        // au milieu du sillage.
+        val salt = if (arm > 0f) 57 else 59
+        for (i in 2 until trail.size step 3) {
+            if (noise(i, salt + 1) < 0.3f) continue
+            val p = trail[i]
+            val f = p.behind / length
+            val vis = span(f, 0.12f, 0.35f) * (1f - span(f, 0.6f, 1f))
+            if (vis <= 0f) continue
+            val dash = -p.dir * 0.57f + across(p) * (arm * 0.82f)
+            val c = armAt(p, cell * 0.006f)
+            val len = cell * (0.05f + 0.09f * noise(i, salt))
+            drawLine(Color.White, c - dash * (len * 0.2f), c + dash * len, strokeWidth = cell * 0.012f, alpha = 0.45f * amp * vis, cap = StrokeCap.Round)
+        }
+    }
+    // Vagues transversales : arcs d'un bras à l'autre, bombés vers l'arrière.
+    for (frac in floatArrayOf(0.3f, 0.55f, 0.8f)) {
+        val p = trail.minBy { abs(it.behind - frac * length) }
+        if (abs(p.behind - frac * length) > cell * 0.1f) continue
+        val half = cell * 0.09f + p.behind * KELVIN
+        val l = p.at + across(p) * half
+        val r = p.at - across(p) * half
+        val ctl = p.at - p.dir * (half * 0.5f)
+        val arc = Path().apply { moveTo(l.x, l.y); quadraticTo(ctl.x, ctl.y, r.x, r.y) }
+        drawPath(arc, Color.White, alpha = 0.2f * amp * (1f - frac), style = Stroke(cell * 0.014f, cap = StrokeCap.Round))
+    }
+    // Traînée d'écume au milieu : une bande qui bouillonne, piquée de bulles.
+    val churn = Path().apply {
+        trail.forEachIndexed { i, p ->
+            val b = p.behind / cell
+            val q = p.at + across(p) * (cell * (0.007f * sin(b * 11f + k * 25f) + 0.005f * sin(b * 29f - k * 40f)))
+            if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
+        }
+    }
+    drawPath(churn, fading(Color.White, 0f to 0.7f * amp, 0.35f to 0.25f * amp, 0.7f to 0f), style = Stroke(cell * 0.022f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    for (i in 0 until 14) {
+        val p = trail[(noise(i, 54) * 0.55f * (trail.size - 1)).toInt()]
+        val f = p.behind / length
+        val q = p.at + across(p) * (cell * 0.05f * (noise(i, 55) - 0.5f) * 2f * (0.4f + f))
+        drawCircle(Color.White, cell * (0.007f + 0.011f * noise(i, 56)), q, alpha = 0.75f * amp * (1f - f) * (1f - f))
+    }
+    // Bouillon à l'arrière de la planche.
+    for (i in 0 until 10) {
+        val p = trail[min(trail.size - 1, i / 3)]
+        val q = p.at - p.dir * (cell * 0.04f * noise(i, 51)) + across(p) * (cell * 0.07f * (noise(i, 52) - 0.5f) * 2f + cell * 0.01f * sin(i * 2.1f + k * 30f))
+        drawCircle(Color.White, cell * (0.014f + 0.018f * noise(i, 53)), q, alpha = 0.9f * amp)
+    }
+}
+
+/**
+ * Au-dessus de l'eau, autour de la planche ([pos], direction [t], perpendiculaire [side]) : embruns arrachés à
+ * l'arrière, projetés vers l'arrière et vers le haut, et petites gerbes au nez, selon la vitesse.
+ */
+private fun DrawScope.drawSurfSpray(pos: Offset, t: Offset, side: Offset, k: Float, board: Float, cell: Float) {
+    val pi = PI.toFloat()
     val speed = 4f * k * (1f - k)
     val up = Offset(0f, -1f)
-
-    // Sillage en V : deux bras d'écume en petites bulles douces qui s'écartent derrière la planche et s'effacent, des
-    // vaguelettes en travers.
-    val tail = pos - t * (board * 0.42f)
-    for (arm in floatArrayOf(-1f, 1f)) for (j in 1..12) {
-        val f = j / 12f
-        val along = cell * 0.85f * f
-        val p = tail - t * along + side * (arm * along * 0.36f) + side * (arm * cell * 0.018f * sin(j * 1.3f + k * 25f))
-        drawCircle(Color.White, cell * (0.03f - 0.016f * f) * (0.8f + 0.4f * noise(j, if (arm > 0f) 41 else 43)), p, alpha = (1f - f) * 0.6f * speed)
-    }
-    for (j in 1..2) {
-        val f = j / 2.8f
-        val c = tail - t * (cell * 0.85f * f)
-        val half = cell * 0.85f * f * 0.36f
-        val arc = Path().apply {
-            val l = c + side * half
-            val r = c - side * half
-            val ctl = c + t * (cell * 0.12f)
-            moveTo(l.x, l.y)
-            quadraticTo(ctl.x, ctl.y, r.x, r.y)
-        }
-        drawPath(arc, PondColors.ripple, alpha = (1f - f) * 0.3f * speed, style = Stroke(cell * 0.016f, cap = StrokeCap.Round))
-    }
-    if (amp <= 0.01f) return
-
-    // Corps de la vague : croissant dont les deux pointes s'enroulent vers les flancs de la planche.
-    val back = pos - t * (board * 0.36f)
-    val half = cell * (0.42f + 0.18f * amp)
-    val l = back + side * half + t * (cell * 0.16f * amp)
-    val r = back - side * half + t * (cell * 0.16f * amp)
-    val outer = back - t * (cell * (0.2f + 0.46f * amp))
-    val inner = back + t * (cell * 0.06f)
-    val body = Path().apply {
-        moveTo(l.x, l.y)
-        quadraticTo(outer.x, outer.y, r.x, r.y)
-        quadraticTo(inner.x, inner.y, l.x, l.y)
-        close()
-    }
-    val mid = quad(l, outer, r, 0.5f)
-    val front = quad(r, inner, l, 0.5f)
-    drawPath(Path().apply { moveTo(l.x, l.y); quadraticTo(outer.x - t.x * cell * 0.06f, outer.y - t.y * cell * 0.06f, r.x, r.y) },
-        PondColors.waterDeep, alpha = 0.35f * amp, style = Stroke(cell * 0.07f, cap = StrokeCap.Round))
-    drawPath(body, Brush.linearGradient(listOf(PondColors.waterLight.copy(alpha = 0f), PondColors.surfWave), start = mid, end = front), alpha = 0.95f * amp)
-    // Reflets allongés sur la face de la vague.
-    for (j in -1..1) {
-        val p = quad(l, outer, r, 0.5f + j * 0.22f) + (front - mid) * 0.45f
-        drawLine(Color.White, p - side * (cell * 0.07f), p + side * (cell * 0.07f), strokeWidth = cell * 0.018f, alpha = 0.35f * amp, cap = StrokeCap.Round)
-    }
-
-    // Crête : écume bouillonnante le long du bord avant, plus épaisse au milieu, effilée aux pointes.
-    val n = 13
-    for (pass in 0..1) for (i in 0 until n) {
-        val s = i / (n - 1f)
-        val e = 2f * s - 1f
-        val churn = sin(i * 1.7f + k * 40f)
-        val p = quad(l, inner, r, s) + t * (cell * 0.015f * churn) - t * (cell * 0.02f * pass)
-        val rad = cell * (0.026f + 0.034f * amp * (1f - e * e)) * (0.85f + 0.3f * (0.5f + 0.5f * sin(i * 2.3f + k * 30f)))
-        if (pass == 0) drawCircle(Color.White, rad, p, alpha = 0.95f)
-        else drawCircle(PondColors.surfFoam, rad * 0.55f, p + up * (rad * 0.25f), alpha = 0.9f)
-    }
-
-    // Embruns : gouttelettes arrachées à la crête, projetées vers l'avant et vers le haut.
-    for (i in 0 until 10) {
+    val stern = pos - t * (board * 0.42f)
+    for (i in 0 until 8) {
         val ph = (k * 3f + i * 0.137f) % 1f
-        val origin = quad(l, inner, r, 0.15f + 0.7f * noise(i, 33))
-        val p = origin + t * (cell * 0.22f * ph) + up * (cell * 0.22f * sin(pi * ph))
-        drawCircle(Color.White, cell * 0.018f * (1f - 0.5f * ph), p, alpha = (1f - ph) * amp)
+        val arm = if (i % 2 == 0) 1f else -1f
+        val q = stern + side * (arm * cell * (0.07f + 0.08f * ph)) - t * (cell * 0.18f * ph) + up * (cell * 0.16f * sin(pi * ph))
+        drawCircle(Color.White, cell * 0.016f * (1f - 0.5f * ph), q, alpha = (1f - ph) * speed)
     }
-
-    // Gerbes au nez de la planche, selon la vitesse.
     val nose = pos + t * (board * 0.45f)
     for (sd in floatArrayOf(-1f, 1f)) for (j in 0..2) {
         val p = nose + side * (sd * cell * (0.05f + 0.05f * j)) - t * (cell * 0.03f * j) + up * (cell * 0.03f * (2 - j))
         drawCircle(Color.White, cell * (0.022f - 0.004f * j), p, alpha = 0.8f * speed)
     }
+}
+
+/** Case d'eau de la grenouille : sa feuille morte y flotte, un peu sous le centre de la case. */
+private fun frogSpot(sq: Int, cell: Float) = cellCenter(sq, cell) + Offset(0f, cell * 0.16f)
+
+// Course de la grenouille surfeuse : courbure (en cases) et longueur de sa planche (en cases) ; celles de la voleuse.
+private const val SURF_BOW = 0.22f
+private const val THIEF_BOW = 0.12f
+private const val SURF_BOARD = 0.8f
+
+/** Sillage de la grenouille qui surfe de la case [from] à la case [at] ([surf] : 0 à 1 ; voir [drawFrogScene]). */
+private fun DrawScope.drawFrogWake(cell: Float, at: Int, from: Int, surf: Float) {
+    if (surf >= 1f || from < 0 || from == at) return
+    val k = span(surf, 0.1f, 0.85f)
+    if (k <= 0f || k >= 1f) return
+    val a = frogSpot(from, cell)
+    val ke = k * k * (3f - 2f * k)
+    drawSurfWake(surfTrail(a, frogSpot(at, cell) - a, cell * SURF_BOW, ke, cell * SURF_BOARD * 0.42f, cell * WAKE_CELLS), k, cell)
+}
+
+/** Sillage de la voleuse d'une fleur à l'autre ([steal] : avancement de sa tournée ; voir [drawFrogThief]). */
+private fun DrawScope.drawThiefWake(cell: Float, home: Offset, spots: List<Offset>, steal: Float) {
+    val n = spots.size
+    val (leg, u) = thiefLeg(steal, n)
+    val from = if (leg == 0) home else spots[leg - 1]
+    val to = if (leg < n) spots[leg] else home
+    val travel = span(u, 0f, if (leg < n) 0.65f else 0.85f)
+    val d = to - from
+    if (d.getDistance() <= 1f || travel <= 0f || travel >= 1f) return
+    val ke = travel * travel * (3f - 2f * travel)
+    drawSurfWake(surfTrail(from, d, cell * THIEF_BOW, ke, cell * SURF_BOARD * 0.42f, cell * WAKE_CELLS), travel, cell)
+}
+
+/**
+ * Tournée de la voleuse après le plouf : où sont les fleurs sur l'eau à l'instant [e], dans l'ordre où elle les
+ * cueille, et cet ordre (de chez elle, la plus proche, puis la plus proche de celle-ci…).
+ */
+private fun thiefPlan(g: LilyPondState, cell: Float, area: Size, e: Float, bobY: Float): Pair<List<Offset>, IntArray> {
+    val surface = ploufCenter(g.duckSq, cell) + Offset(0f, bobY)
+    val spots = List(g.flowers) { ploufFlowerAt(it, g.flowers, surface, cell, area, e) }
+    val route = thiefRoute(frogSpot(g.frogCell, cell), List(g.flowers) { ploufFlowerAt(it, g.flowers, surface, cell, area, 0f) })
+    return route.map { spots[it] } to route
 }
 
 /** Tournée de la grenouille voleuse : de chez elle, la fleur la plus proche, puis la plus proche de celle-ci, etc. */
@@ -1227,7 +1333,7 @@ private fun DrawScope.drawFrogThief(cell: Float, home: Offset, spots: List<Offse
     val pi = PI.toFloat()
     val n = spots.size
     val size = cell * 0.56f
-    val board = cell * 0.8f
+    val board = cell * SURF_BOARD
     val unit = cell * 0.74f
     val (leg, u) = thiefLeg(steal, n)
     val from = if (leg == 0) home else spots[leg - 1]
@@ -1244,13 +1350,13 @@ private fun DrawScope.drawFrogThief(cell: Float, home: Offset, spots: List<Offse
     if (dist > 1f && travel > 0f && travel < 1f) {
         val t = d / dist
         val side = Offset(-t.y, t.x)
-        pos += side * (sin(pi * ke) * cell * 0.12f)
+        pos = surfPos(from, d, cell * THIEF_BOW, ke)
         var motion = atan2(t.y, t.x) * 180f / pi
         if (motion > 90f) motion -= 180f else if (motion < -90f) motion += 180f
         heading = motion
         lean = 12f * (if (t.x >= 0f) 1f else -1f) * sin(pi * travel)
         arms = sin(pi * travel)
-        drawSurfWave(pos, t, side, travel, board, cell)
+        drawSurfSpray(pos, t, side, travel, board, cell) // son sillage : voir [drawThiefWake]
     } else if (dist <= 1f || travel >= 1f) {
         pos = to + Offset(0f, bobY)
     }
@@ -1283,7 +1389,7 @@ private fun DrawScope.drawFrogThief(cell: Float, home: Offset, spots: List<Offse
  * La grenouille surfeuse, arrivée avec la 5e fleur. Au repos, elle est assise sur sa feuille morte dans la case d'eau
  * que le canard vient de quitter ([at]) ; elle flotte, cligne des yeux de temps en temps. À chaque saut du canard
  * ([surf] : 0 à 1), elle se lève, bras écartés, et surfe sur la vague du nénuphar qui coule, de son ancienne case
- * ([from]) jusqu'à la nouvelle, avec une crête d'écume derrière elle et un sillage. Elle jaillit de l'eau en tournoyant
+ * ([from]) jusqu'à la nouvelle, en laissant derrière elle un sillage en V. Elle jaillit de l'eau en tournoyant
  * à son arrivée ([enter]) et fait un salto à la fin de la partie ([salto]), puis rit ou se réjouit ([cheer]).
  */
 private fun DrawScope.drawFrogScene(
@@ -1301,8 +1407,8 @@ private fun DrawScope.drawFrogScene(
 ) {
     val pi = PI.toFloat()
     val size = cell * 0.56f
-    val board = cell * 0.8f
-    fun spot(sq: Int) = cellCenter(sq, cell) + Offset(0f, cell * 0.16f)
+    val board = cell * SURF_BOARD
+    fun spot(sq: Int) = frogSpot(sq, cell)
     var pos = spot(at) + Offset(0f, bobY)
     var heading = -8f
     var lean = 0f
@@ -1318,14 +1424,12 @@ private fun DrawScope.drawFrogScene(
         val a = spot(from)
         val d = spot(at) - a
         val u = d / d.getDistance()
-        val nrm = Offset(-u.y, u.x)
         val k = span(surf, 0.1f, 0.85f)
         val ke = k * k * (3f - 2f * k)
         // Trajectoire en légère courbe ; la planche suit sa tangente (carve), puis revient au repos en fin de course.
-        val bow = cell * 0.22f
-        pos = a + d * ke + nrm * (sin(pi * ke) * bow)
-        val tangent = d + nrm * (pi * cos(pi * ke) * bow)
-        val t = tangent / tangent.getDistance()
+        val bow = cell * SURF_BOW
+        pos = surfPos(a, d, bow, ke)
+        val t = surfDir(d, bow, ke)
         val side = Offset(-t.y, t.x)
         var motion = atan2(t.y, t.x) * 180f / pi
         if (motion > 90f) motion -= 180f else if (motion < -90f) motion += 180f
@@ -1337,7 +1441,8 @@ private fun DrawScope.drawFrogScene(
             surf > 0.85f -> 1f - 0.15f * sin(pi * (surf - 0.85f) / 0.15f)
             else -> 1f
         }
-        if (k > 0f && k < 1f) drawSurfWave(pos, t, side, k, board, cell)
+        // Son sillage est dans l'eau, sous les nénuphars (voir [drawFrogWake]) ; ici, les embruns.
+        if (k > 0f && k < 1f) drawSurfSpray(pos, t, side, k, board, cell)
         // Arrivée : la vague s'écroule en une couronne d'écume qui s'étale, puis un rond dans l'eau.
         val ka = span(surf, 0.85f, 1f)
         if (ka > 0f && ka < 1f) {
@@ -1445,11 +1550,19 @@ private fun PondBoard(
                 }
             },
         )
-        // Ondes et écume, sous les nénuphars (qui cachent l'eau qu'ils recouvrent), et clapotis contre leurs bords.
+        // Ondes, écume et sillages, sous les nénuphars (qui cachent l'eau qu'ils recouvrent), et clapotis contre leurs bords.
         Spacer(
             Modifier.fillMaxSize().graphicsLayer().drawBehind {
                 val g = current
                 val cell = size.width / 8f
+                // Sillage de la grenouille surfeuse (en partie, à chaque saut du canard ; après le plouf, la voleuse).
+                if (g.frogCell >= 0) {
+                    val st = if (g.finished && !g.wonAll) steal.value else 0f
+                    if (st > 0f && st < 1f) {
+                        val bobY = (floatDepth(bob.value) - 0.5f) * cell * 0.035f
+                        drawThiefWake(cell, frogSpot(g.frogCell, cell), thiefPlan(g, cell, size, endFx.value, bobY).first, st)
+                    } else drawFrogWake(cell, g.frogCell, frogFrom, surf.value)
+                }
                 val waves = liveWaves(g, cell, calm = true)
                 if (waves.isEmpty()) return@drawBehind
                 val e = if (g.finished && !g.wonAll) endFx.value else -1f
@@ -1564,13 +1677,8 @@ private fun PondBoard(
                     // Grenouille surfeuse (bouquet complet), dans l'eau, sous le canard et ses éclaboussures.
                     // Après le plouf, elle chipe les fleurs du chapeau retombées sur l'eau, dans l'ordre de sa tournée.
                     val st = if (plouf && g.frogCell >= 0) steal.value else 0f
-                    val ploufSurface = Offset(home.x, home.y + cell * 0.21f + bobY)
-                    val frogHome = cellCenter(g.frogCell.coerceAtLeast(0), cell) + Offset(0f, cell * 0.16f)
-                    val thief = if (st > 0f) {
-                        val spots = List(g.flowers) { ploufFlowerAt(it, g.flowers, ploufSurface, cell, size, e) }
-                        val route = thiefRoute(frogHome, List(g.flowers) { ploufFlowerAt(it, g.flowers, ploufSurface, cell, size, 0f) })
-                        route.map { spots[it] } to route
-                    } else null
+                    val frogHome = frogSpot(g.frogCell.coerceAtLeast(0), cell)
+                    val thief = if (st > 0f) thiefPlan(g, cell, size, e, bobY) else null
                     var stolen = 0
                     if (thief != null) for (j in 0 until thiefTaken(st, g.flowers)) stolen = stolen or (1 shl thief.second[j])
                     if (g.frogCell >= 0 && thief == null) {
