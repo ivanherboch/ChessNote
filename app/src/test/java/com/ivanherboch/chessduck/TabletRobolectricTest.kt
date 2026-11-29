@@ -133,11 +133,11 @@ class TabletRobolectricTest {
         val duck = rule.onNodeWithTag("mascot_duck")
         repeat(5) { duck.performTouchInput { click() }; rule.mainClock.advanceTimeBy(200) }
         settle(1500)
-        rule.onNodeWithText("Score : 1 / 64").assertIsDisplayed()
+        rule.onNodeWithText("1 / 64").assertIsDisplayed()
         val density = rule.activity.resources.displayMetrics.density
         val cell = rule.onNodeWithContentDescription("a1, ", substring = true).fetchSemanticsNode().boundsInRoot.height / density
         val height = rule.onRoot().fetchSemanticsNode().boundsInRoot.height / density
-        assertTrue("grille de ${cell * 8} dp sur $height dp", cell * 8 >= height - 17f - 48f)
+        assertTrue("grille de ${cell * 8} dp sur $height dp", cell * 8 >= height - 30f - 48f)
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("nénuphar atteignable", substring = true)).onFirst().performClick(); settle(1200)
         shot("t13_mare")
     }

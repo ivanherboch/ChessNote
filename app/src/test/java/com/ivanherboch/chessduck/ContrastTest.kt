@@ -99,10 +99,12 @@ class ContrastTest {
         for (w in listOf(com.ivanherboch.chessduck.feature.PondColors.waterDeep, com.ivanherboch.chessduck.feature.PondColors.waterLight)) {
             check("mare halo/eau", com.ivanherboch.chessduck.feature.PondColors.halo, w, 3f)
         }
-        for ((n, cc) in listOf("Nuit" to NightColors, "Jour" to DayColors, "Bleu-Orange Nuit" to com.ivanherboch.chessduck.ui.DuckPalette.BLUE_ORANGE.night, "Bleu-Orange Jour" to com.ivanherboch.chessduck.ui.DuckPalette.BLUE_ORANGE.day)) {
-            check("mare score $n", cc.text, cc.surfaceHi)
-            check("mare record $n", cc.goldRole.onFill, cc.goldRole.fill)
-        }
+        val pond = com.ivanherboch.chessduck.feature.PondColors
+        check("mare titre/ciel", pond.ink, pond.skyTop)
+        check("mare carte", pond.ink, Color.White)
+        check("mare bulle", pond.ink, Color.White)
+        check("mare nouveau record", pond.recordInk, pond.recordFill)
+        check("mare bouton retour", pond.inkSoft, Color.White, 3f)
         // Palette Bleu-Orange : mêmes contrastes, bons coups bleus et erreurs vermillon (jamais du vert contre du rouge).
         for (n in listOf("!!", "!", "?!", "?", "??")) check("annotation daltonisme $n", Color.White, annotationColor(n, colorBlind = true))
         for (n in listOf("!!", "!")) assertTrue(n, annotationColor(n, true).blue > annotationColor(n, true).red)

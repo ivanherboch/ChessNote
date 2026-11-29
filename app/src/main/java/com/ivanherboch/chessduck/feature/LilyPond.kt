@@ -69,14 +69,17 @@ data class LilyPondState(val duckSq: Int, val sunkMask: Long = 0L, val lastFrom:
     }
 }
 
-/** Couleurs de la mare, communes aux thèmes Jour et Nuit (la mare a sa propre lumière). */
+/** Couleurs de la mare et de son décor, communes aux thèmes Jour et Nuit (la mare a sa propre lumière, façon mode enfant). */
 object PondColors {
-    val waterDeep = Color(0xFF0B4A52)
-    val waterLight = Color(0xFF14707A)
-    val waterCheck = Color(0x14FFFFFF)
-    val leafDark = Color(0xFF2F7D32)
-    val leafLight = Color(0xFF7CC958)
-    val leafVein = Color(0x552E5E1E)
+    val waterDeep = Color(0xFF0B5560)
+    val waterLight = Color(0xFF178A93)
+    val waterCheck = Color(0x16FFFFFF)
+    val leafLight = Color(0xFF9BE07A)
+    val leafLight2 = Color(0xFF7FD45E)
+    val leafMid = Color(0xFF4FAE3C)
+    val leafDark = Color(0xFF2E7D2A)
+    val leafRim = Color(0x992A6B22)
+    val leafVein = Color(0x2EFFFFFF)
     val shadow = Color(0x33000000)
     /** Halo des nénuphars atteignables : doré clair, nettement visible sur l'eau (≥ 3:1, ContrastTest). */
     val halo = Color(0xFFFFE08A)
@@ -84,4 +87,26 @@ object PondColors {
     val lotusPink = Color(0xFFF7A8C4)
     val lotusWhite = Color(0xFFFFF7FB)
     val gold = Color(0xFFFFC83D)
+    // Caneton dessiné, dans le même style plat que les nénuphars.
+    val duckLight = Color(0xFFFFEC85)
+    val duckMid = Color(0xFFFFC928)
+    val duckEdge = Color(0xFFDB9A00)
+    val duckWing = Color(0xFFFFB703)
+    val beak = Color(0xFFFF8C42)
+    val beakDark = Color(0xFFE8692A)
+    val eye = Color(0xFF1F2937)
+    val cheek = Color(0x99FF8FA3)
+    // Décor (inspiré du mode enfant) : ciel, nuages, herbe autour de la mare, cartes blanches bordées de couleur.
+    val skyTop = Color(0xFFB3E3FF)
+    val skyBottom = Color(0xFFEBF6FF)
+    val cloud = Color(0xD9FFFFFF)
+    val ink = Color(0xFF1F3B57)
+    val inkSoft = Color(0xFF4A6785)
+    val bubbleEdge = Color(0xFF9CC9F0)
+    val grass = Color(0xFF7ED957)
+    val grassDark = Color(0xFF3E9B2A)
+    val scoreEdge = Color(0xFF6CCB3A)
+    val recordEdge = Color(0xFFF2B705)
+    val recordFill = Color(0xFFFFF1C2)
+    val recordInk = Color(0xFF7A4F00)
 }

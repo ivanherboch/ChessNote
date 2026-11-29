@@ -6,31 +6,39 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,40 +57,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ivanherboch.chessduck.R
 import com.ivanherboch.chessduck.chess.fileOf
 import com.ivanherboch.chessduck.chess.rankOf
 import com.ivanherboch.chessduck.chess.sqName
 import com.ivanherboch.chessduck.data.SettingsRepository
-import com.ivanherboch.chessduck.ui.ButtonVariant
-import com.ivanherboch.chessduck.ui.DuckButton
-import com.ivanherboch.chessduck.ui.DuckIconButton
 import com.ivanherboch.chessduck.ui.DuckRadius
+import com.ivanherboch.chessduck.ui.Fredoka
 import com.ivanherboch.chessduck.ui.LocalDuck
 import com.ivanherboch.chessduck.ui.LocalFeedback
 import com.ivanherboch.chessduck.ui.icons.Replay
@@ -108,11 +116,15 @@ private val LilySaver = listSaver<LilyPondState, Long>(
     restore = { LilyPondState(it[0].toInt(), it[1], it[2].toInt(), it[3] == 1L) },
 )
 
+/** Textes en Fredoka, comme le mode enfant. */
+private fun pondText(size: Int, weight: FontWeight = FontWeight.Bold, color: Color = PondColors.ink) =
+    TextStyle(fontFamily = Fredoka, fontWeight = weight, fontSize = size.sp, color = color)
+
 /**
- * La mare aux 64 nénuphars, en plein écran : la grille occupe toute la largeur (portrait) ou toute la hauteur
- * (paysage). Le score et le record restent visibles ; une seule commande, « Recommencer ».
+ * La mare aux 64 nénuphars, en plein écran, dans un décor de ciel et d'herbe inspiré du mode enfant : la grille
+ * occupe toute la largeur (portrait) ou toute la hauteur (paysage) ; score et record dans deux cartes ; la mascotte
+ * commente la partie ; une seule commande, « Recommencer ».
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LilyPondScreen(prefs: SettingsRepository, onClose: () -> Unit) {
     val c = LocalDuck.current
@@ -131,7 +143,6 @@ internal fun LilyPondScreen(prefs: SettingsRepository, onClose: () -> Unit) {
     val pulse = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "halo")
     val bob = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flotte")
     val flow = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "reflets")
-    val duck = ImageBitmap.imageResource(R.drawable.mascot)
 
     val score = game.visitedCount
     val record = max(max(storedBest, 0), score)
@@ -161,46 +172,86 @@ internal fun LilyPondScreen(prefs: SettingsRepository, onClose: () -> Unit) {
         scope.launch { hop.snapTo(1f); sink.snapTo(1f); endFx.snapTo(0f) }
     }
 
-    val board: @Composable (Modifier) -> Unit = { m -> PondBoard(game, hop, sink, endFx, pulse, bob, flow, duck, ::jump, m) }
+    val board: @Composable (Modifier) -> Unit = { m ->
+        // Mare encadrée d'herbe, comme l'échiquier du mode enfant dans son cadre.
+        val frame = RoundedCornerShape(DuckRadius.Kid)
+        Box(m.shadow(8.dp, frame).clip(frame).background(PondColors.grass).border(3.dp, PondColors.grassDark, frame).padding(6.dp)) {
+            PondBoard(game, hop, sink, endFx, pulse, bob, flow, ::jump, Modifier.fillMaxSize().clip(RoundedCornerShape(DuckRadius.Kid - 6.dp)))
+        }
+    }
     val header: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            DuckIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Quitter la mare", onClose)
+            // Bouton rond blanc, comme la pilule « Quitter » du mode enfant.
+            Box(
+                Modifier.size(48.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Color.White).border(2.dp, PondColors.bubbleEdge, CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "Quitter la mare") { onClose() }
+                    .semantics { contentDescription = "Quitter la mare" },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = PondColors.inkSoft) }
             Text(
-                "La Mare aux 64 Nénuphars", color = c.text, style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(start = 8.dp).weight(1f).semantics { heading() },
+                "La Mare aux 64 Nénuphars", style = pondText(22),
+                modifier = Modifier.padding(start = 12.dp).weight(1f).semantics { heading() },
             )
         }
     }
     val scores: @Composable () -> Unit = {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill("Score : $score / 64", c.surfaceHi, c.text)
-            Pill("Record : $record", if (newRecord) c.goldRole.fill else c.surfaceHi, if (newRecord) c.goldRole.onFill else c.text)
-            if (newRecord) Pill("Nouveau record !", c.goldRole.fill, c.goldRole.onFill)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ScoreCard("🦆 Score", "$score / 64", PondColors.scoreEdge, Color.White, PondColors.ink, Modifier.weight(1f))
+            ScoreCard(
+                if (newRecord) "✨ Nouveau record !" else "🏆 Record", "$record",
+                PondColors.recordEdge, if (newRecord) PondColors.recordFill else Color.White,
+                if (newRecord) PondColors.recordInk else PondColors.ink, Modifier.weight(1f),
+            )
         }
     }
     val footer: @Composable ColumnScope.() -> Unit = {
-        Text(
-            when {
-                game.finished -> LilyPondState.verdict(game)
-                score == 1 -> "Sautez en L, comme le cavalier : touchez un nénuphar qui brille. Chaque nénuphar quitté coule !"
-                else -> "Choisissez bien : un nénuphar quitté coule pour de bon."
-            },
-            color = if (game.finished) c.text else c.muted, style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        )
-        DuckButton(
-            "Recommencer", ::restart, Modifier.fillMaxWidth(), icon = Icons.Rounded.Replay,
-            accent = if (game.finished) c.green else null, filled = game.finished,
-            variant = if (game.finished) null else ButtonVariant.OUTLINED,
+        // La mascotte commente la partie dans une bulle, comme dans le mode enfant.
+        val bubble = RoundedCornerShape(DuckRadius.Kid)
+        val edge = when {
+            game.wonAll || newRecord -> PondColors.recordEdge
+            game.finished -> PondColors.waterLight
+            else -> PondColors.bubbleEdge
+        }
+        Row(
+            Modifier.fillMaxWidth().shadow(6.dp, bubble).clip(bubble).background(Color.White).border(3.dp, edge, bubble)
+                .heightIn(min = 64.dp).padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(painterResource(R.drawable.mascot), contentDescription = null, modifier = Modifier.size(44.dp))
+            Text(
+                when {
+                    game.wonAll -> "👑 " + LilyPondState.verdict(game)
+                    game.finished -> "💦 " + LilyPondState.verdict(game)
+                    score == 1 -> "Sautez en L, comme le cavalier : touchez un nénuphar qui brille. Chaque nénuphar quitté coule !"
+                    newRecord -> "Nouveau record ! Continuez, la mare est encore grande."
+                    else -> "Choisissez bien : un nénuphar quitté coule pour de bon."
+                },
+                style = pondText(16, FontWeight.Medium), modifier = Modifier.padding(start = 10.dp),
+            )
+        }
+        KidButton(
+            "Recommencer", if (game.finished) KidGreen else KidBlue, ::restart, Modifier.fillMaxWidth().padding(top = 10.dp),
+            icon = Icons.Rounded.Replay,
         )
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).safeDrawingPadding()) {
+    // Bandeau sous la barre d'état en thème Nuit : ses icônes claires restent visibles au-dessus du ciel.
+    val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
+    BoxWithConstraints(
+        Modifier.fillMaxSize().drawWithCache {
+            val sky = Brush.verticalGradient(listOf(PondColors.skyTop, PondColors.skyBottom))
+            onDrawBehind {
+                drawRect(sky)
+                drawClouds(size)
+                if (c.dark && statusBar > 0f) drawRect(KidBlue.first, size = Size(size.width, statusBar))
+            }
+        }.safeDrawingPadding(),
+    ) {
         if (maxWidth > maxHeight) {
-            // Paysage : la mare prend toute la hauteur à gauche ; score, message et bouton à droite.
+            // Paysage : la mare prend toute la hauteur à gauche ; score, bulle et bouton à droite.
             Row(Modifier.fillMaxSize().padding(8.dp)) {
                 board(Modifier.fillMaxHeight().aspectRatio(1f))
-                Column(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     header()
                     scores()
                     Spacer(Modifier.weight(1f))
@@ -208,69 +259,166 @@ internal fun LilyPondScreen(prefs: SettingsRepository, onClose: () -> Unit) {
                 }
             }
         } else {
-            // Portrait : la mare prend toute la largeur ; l'ensemble est groupé au centre de l'écran. Si la hauteur manque
+            // Portrait : la mare prend toute la largeur ; l'ensemble est groupé au centre. Si la hauteur manque
             // (grande police), seule la grille se réduit.
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
             ) {
-                header()
-                scores()
+                Box(Modifier.padding(horizontal = 4.dp)) { header() }
+                Box(Modifier.padding(horizontal = 4.dp)) { scores() }
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false), contentAlignment = Alignment.Center) { board(Modifier.aspectRatio(1f)) }
-                footer()
+                Column(Modifier.padding(horizontal = 4.dp)) { footer() }
             }
         }
     }
 }
 
+/** Nuages ronds et doux en haut du ciel. */
+private fun DrawScope.drawClouds(size: Size) {
+    val u = min(size.width, size.height) * 0.06f
+    for ((cx, cy, k) in listOf(Triple(0.18f, 0.06f, 1f), Triple(0.72f, 0.12f, 1.25f), Triple(0.9f, 0.34f, 0.8f), Triple(0.08f, 0.42f, 0.7f))) {
+        val o = Offset(size.width * cx, size.height * cy)
+        val r = u * k
+        drawCircle(PondColors.cloud, r, o)
+        drawCircle(PondColors.cloud, r * 0.8f, o + Offset(-r * 1.0f, r * 0.25f))
+        drawCircle(PondColors.cloud, r * 0.85f, o + Offset(r * 1.05f, r * 0.2f))
+        drawCircle(PondColors.cloud, r * 0.6f, o + Offset(r * 0.3f, -r * 0.55f))
+    }
+}
+
+/** Carte de score, façon carte de pièce du mode enfant : fond blanc, bordure colorée, petite ombre. */
 @Composable
-private fun Pill(text: String, bg: Color, fg: Color) {
-    Text(
-        text, color = fg, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 14.dp, vertical = 8.dp),
+private fun ScoreCard(label: String, value: String, edge: Color, fill: Color, ink: Color, modifier: Modifier) {
+    val shape = RoundedCornerShape(DuckRadius.Kid)
+    Column(
+        modifier.shadow(6.dp, shape).clip(shape).background(fill).border(3.dp, edge, shape).padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AutoLine(label, pondText(15, FontWeight.Medium, ink), 11)
+        AutoLine(value, pondText(28, FontWeight.Bold, ink), 14)
+    }
+}
+
+/** Une ligne qui se réduit (jusqu'à [minSp]) plutôt que d'être coupée. */
+@Composable
+private fun AutoLine(text: String, style: TextStyle, minSp: Int) {
+    BasicText(
+        text, style = style.copy(textAlign = TextAlign.Center), maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = minSp.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
     )
 }
 
 /** Centre de la case [sq] (rangée 8 en haut, comme l'échiquier vu des Blancs). */
-private fun center(sq: Int, cell: Float) = Offset((fileOf(sq) + 0.5f) * cell, (7 - rankOf(sq) + 0.5f) * cell)
+private fun cellCenter(sq: Int, cell: Float) = Offset((fileOf(sq) + 0.5f) * cell, (7 - rankOf(sq) + 0.5f) * cell)
 
-/** Orientation de l'encoche d'un nénuphar : variée mais fixe pour chaque case. */
-private fun notchAngle(sq: Int) = ((sq * 137 + 40) % 360).toFloat()
+/** Nombre pseudo-aléatoire fixe (0..1) par case : chaque nénuphar a sa taille, sa teinte et sa place, toujours les mêmes. */
+private fun noise(sq: Int, salt: Int): Float {
+    var x = sq * 374_761_393 + salt * 668_265_263
+    x = (x xor (x ushr 13)) * 1_274_126_177
+    return ((x xor (x ushr 16)) and 0xFFFF) / 65_535f
+}
+
+/** Nénuphar de la case [sq] : légèrement décalé et de taille variable, pour un aspect naturel. */
+private fun leafCenter(sq: Int, cell: Float) = cellCenter(sq, cell) + Offset((noise(sq, 1) - 0.5f) * cell * 0.08f, (noise(sq, 2) - 0.5f) * cell * 0.08f)
+private fun leafRadius(sq: Int, cell: Float) = cell * (0.40f + 0.04f * noise(sq, 3))
+private fun slitAngle(sq: Int) = noise(sq, 5) * 360f
 
 /** Quelques nénuphars portent une petite fleur de lotus. */
 private fun hasLotus(sq: Int) = (sq * 7 + 3) % 11 == 0
 
-/** Feuille ronde avec son encoche en V (pointe au centre). */
+/** Feuille ronde fendue jusqu'au centre par une fente fine (comme un vrai nénuphar, pas une part de fromage). */
 private fun leafPath(c: Offset, r: Float, angle: Float): Path = Path().apply {
-    val notch = 28f
-    arcTo(Rect(c, r), angle + notch / 2, 360f - notch, forceMoveTo = true)
+    val slit = 9f
+    arcTo(Rect(c, r), angle + slit / 2, 360f - slit, forceMoveTo = true)
     lineTo(c.x, c.y)
     close()
 }
 
-private fun DrawScope.drawLeaf(c: Offset, r: Float, sq: Int, alpha: Float = 1f, path: Path = leafPath(c, r, notchAngle(sq)), brush: Brush? = null) {
-    drawCircle(PondColors.shadow, r, c + Offset(r * 0.08f, r * 0.14f), alpha = alpha)
-    drawPath(path, brush ?: leafBrush(c, r), alpha = alpha)
-    val a0 = notchAngle(sq)
-    for (k in 1..6) {
-        val a = Math.toRadians((a0 + k * 360f / 7f).toDouble())
+private fun leafBrush(sq: Int, c: Offset, r: Float) = Brush.radialGradient(
+    0f to lerp(PondColors.leafLight, PondColors.leafLight2, noise(sq, 4)), 0.62f to PondColors.leafMid, 1f to PondColors.leafDark,
+    center = c - Offset(r * 0.3f, r * 0.35f), radius = r * 1.45f,
+)
+
+private fun DrawScope.drawLeaf(sq: Int, c: Offset, r: Float, alpha: Float = 1f, path: Path = leafPath(c, r, slitAngle(sq)), brush: Brush = leafBrush(sq, c, r)) {
+    drawCircle(PondColors.shadow, r, c + Offset(r * 0.06f, r * 0.12f), alpha = alpha)
+    drawPath(path, brush, alpha = alpha)
+    // Nervures claires et discrètes, qui partent du centre sans toucher le bord.
+    val a0 = slitAngle(sq)
+    for (k in 1..7) {
+        val a = Math.toRadians((a0 + k * 45f).toDouble())
         val d = Offset(cos(a).toFloat(), sin(a).toFloat())
-        drawLine(PondColors.leafVein, c + d * (r * 0.14f), c + d * (r * 0.86f), strokeWidth = r * 0.045f, alpha = alpha)
+        drawLine(PondColors.leafVein, c + d * (r * 0.1f), c + d * (r * 0.78f), strokeWidth = r * 0.035f, alpha = alpha)
     }
+    // Bord légèrement relevé et reflet de lumière.
+    drawPath(path, PondColors.leafRim, alpha = alpha, style = Stroke(r * 0.07f))
+    rotate(-30f, pivot = c) { drawOval(Color.White.copy(alpha = 0.16f * alpha), c + Offset(-r * 0.6f, -r * 0.62f), Size(r * 0.75f, r * 0.32f)) }
 }
 
-private fun leafBrush(c: Offset, r: Float) =
-    Brush.radialGradient(listOf(PondColors.leafLight, PondColors.leafDark), center = c - Offset(r * 0.35f, r * 0.35f), radius = r * 1.6f)
-
 private fun DrawScope.drawLotus(c: Offset, r: Float, sq: Int) {
-    val p = c + Offset(r * 0.42f, -r * 0.38f)
-    val petal = Size(r * 0.22f, r * 0.42f)
+    val p = c + Offset(r * 0.42f, -r * 0.34f)
+    val petal = Size(r * 0.2f, r * 0.4f)
     for (k in 0 until 6) {
         rotate(k * 60f + sq * 11f, pivot = p) {
             drawOval(if (k % 2 == 0) PondColors.lotusPink else PondColors.lotusWhite, p - Offset(petal.width / 2, petal.height), petal)
         }
     }
-    drawCircle(PondColors.gold, r * 0.09f, p)
+    drawCircle(PondColors.gold, r * 0.08f, p)
+}
+
+/**
+ * Caneton dessiné à plat (même style que les nénuphars), tourné vers la gauche, posé sur [anchor] (sous son ventre).
+ * [unit] : hauteur de référence ; tout le dessin tient dans 0,87 × [unit] de haut et 1,15 × [unit] de large.
+ * [floating] : 0 à 1, sa base s'enfonce dans l'eau ; [crown] : 0 à 1, couronne du tour parfait.
+ */
+private fun DrawScope.drawDuckling(anchor: Offset, unit: Float, facingRight: Boolean, tilt: Float, squash: Float, floating: Float, crown: Float) {
+    withTransform({
+        translate(anchor.x, anchor.y)
+        rotate(tilt, pivot = Offset.Zero)
+        scale(if (facingRight) -unit else unit, unit * squash, pivot = Offset.Zero)
+    }) {
+        val edge = Stroke(0.028f)
+        // Queue relevée.
+        val tail = Path().apply { moveTo(0.34f, -0.34f); lineTo(0.58f, -0.58f); lineTo(0.46f, -0.2f); close() }
+        drawPath(tail, PondColors.duckMid)
+        drawPath(tail, PondColors.duckEdge, style = edge)
+        // Corps dodu.
+        val body = Brush.radialGradient(listOf(PondColors.duckLight, PondColors.duckMid), center = Offset(-0.02f, -0.36f), radius = 0.55f)
+        drawOval(body, Offset(-0.36f, -0.5f), Size(0.84f, 0.5f))
+        drawOval(PondColors.duckEdge, Offset(-0.36f, -0.5f), Size(0.84f, 0.5f), style = edge)
+        // Aile.
+        rotate(-12f, pivot = Offset(0.14f, -0.3f)) {
+            drawOval(PondColors.duckWing, Offset(-0.06f, -0.4f), Size(0.42f, 0.22f))
+            drawOval(PondColors.duckEdge, Offset(-0.06f, -0.4f), Size(0.42f, 0.22f), style = edge)
+        }
+        // Tête ronde.
+        val head = Brush.radialGradient(listOf(PondColors.duckLight, PondColors.duckMid), center = Offset(-0.26f, -0.74f), radius = 0.26f)
+        drawCircle(head, 0.21f, Offset(-0.2f, -0.66f))
+        drawCircle(PondColors.duckEdge, 0.21f, Offset(-0.2f, -0.66f), style = edge)
+        // Joue rose, bec orange, œil brillant.
+        drawCircle(PondColors.cheek, 0.042f, Offset(-0.1f, -0.6f))
+        drawOval(PondColors.beakDark, Offset(-0.52f, -0.6f), Size(0.24f, 0.09f))
+        drawOval(PondColors.beak, Offset(-0.58f, -0.66f), Size(0.3f, 0.12f))
+        drawCircle(PondColors.eye, 0.045f, Offset(-0.25f, -0.71f))
+        drawCircle(Color.White, 0.016f, Offset(-0.237f, -0.727f))
+        if (floating > 0f) {
+            // Dans l'eau : la base du caneton disparaît sous une vaguelette.
+            drawOval(PondColors.waterLight.copy(alpha = 0.92f * floating), Offset(-0.66f, -0.16f), Size(1.32f, 0.3f))
+            drawOval(PondColors.ripple.copy(alpha = 0.5f * floating), Offset(-0.5f, -0.15f), Size(1.0f, 0.06f))
+        }
+        if (crown > 0f) {
+            val cw = 0.34f
+            val top = Offset(-0.2f, -0.86f)
+            val path = Path().apply {
+                moveTo(top.x - cw / 2, top.y)
+                lineTo(top.x - cw / 2, top.y - cw * 0.5f); lineTo(top.x - cw / 4, top.y - cw * 0.22f)
+                lineTo(top.x, top.y - cw * 0.6f); lineTo(top.x + cw / 4, top.y - cw * 0.22f)
+                lineTo(top.x + cw / 2, top.y - cw * 0.5f); lineTo(top.x + cw / 2, top.y); close()
+            }
+            drawPath(path, PondColors.gold, alpha = crown)
+            drawPath(path, PondColors.duckEdge, alpha = crown, style = edge)
+        }
+    }
 }
 
 private fun starPath(c: Offset, r: Float, turn: Float): Path = Path().apply {
@@ -285,7 +433,7 @@ private fun starPath(c: Offset, r: Float, turn: Float): Path = Path().apply {
 
 /**
  * La mare : une couche fixe (eau, damier, nénuphars à flot), dans son propre calque, redessinée seulement après un
- * saut ; une couche animée légère par-dessus (reflets, halos, canard, feuille qui coule, éclaboussures) ; enfin 64
+ * saut ; une couche animée légère par-dessus (reflets, halos, caneton, feuille qui coule, éclaboussures) ; enfin 64
  * cases sémantiques pour TalkBack et un unique détecteur de toucher.
  */
 @Composable
@@ -297,22 +445,20 @@ private fun PondBoard(
     pulse: State<Float>,
     bob: State<Float>,
     flow: State<Float>,
-    duck: ImageBitmap,
     onJump: (Int) -> Unit,
     modifier: Modifier,
 ) {
     val jumpNow by rememberUpdatedState(onJump)
     val current by rememberUpdatedState(game)
-    Box(modifier.clip(RoundedCornerShape(DuckRadius.M))) {
+    Box(modifier) {
         // Couche fixe : seuls les nénuphars à flot qui ne bougent pas (ni sous le canard, ni en train de couler).
         Spacer(
             Modifier.fillMaxSize().graphicsLayer().drawWithCache {
                 val cell = size.width / 8f
-                val r = cell * 0.42f
                 val water = Brush.verticalGradient(listOf(PondColors.waterLight, PondColors.waterDeep))
                 val leaves = (0 until 64).filter { !game.isSunk(it) && it != game.duckSq }
-                val paths = leaves.associateWith { leafPath(center(it, cell), r, notchAngle(it)) }
-                val brushes = leaves.associateWith { leafBrush(center(it, cell), r) }
+                val paths = leaves.associateWith { leafPath(leafCenter(it, cell), leafRadius(it, cell), slitAngle(it)) }
+                val brushes = leaves.associateWith { leafBrush(it, leafCenter(it, cell), leafRadius(it, cell)) }
                 onDrawBehind {
                     drawRect(water)
                     // Damier discret : la géométrie des sauts en L se lit d'un coup d'œil.
@@ -320,8 +466,9 @@ private fun PondBoard(
                         drawRect(PondColors.waterCheck, Offset(fileOf(sq) * cell, (7 - rankOf(sq)) * cell), Size(cell, cell))
                     }
                     for (sq in leaves) {
-                        val ctr = center(sq, cell)
-                        drawLeaf(ctr, r, sq, path = paths.getValue(sq), brush = brushes.getValue(sq))
+                        val ctr = leafCenter(sq, cell)
+                        val r = leafRadius(sq, cell)
+                        drawLeaf(sq, ctr, r, path = paths.getValue(sq), brush = brushes.getValue(sq))
                         if (hasLotus(sq)) drawLotus(ctr, r, sq)
                     }
                 }
@@ -332,7 +479,6 @@ private fun PondBoard(
             Modifier.fillMaxSize().graphicsLayer().drawBehind {
                 val g = current
                 val cell = size.width / 8f
-                val r = cell * 0.42f
                 // Reflets qui glissent sur l'eau.
                 val fl = flow.value
                 for (k in 0..2) {
@@ -342,16 +488,19 @@ private fun PondBoard(
                 // Nénuphars atteignables : halo doré qui respire.
                 val p = pulse.value
                 if (!g.finished) for (sq in g.legalJumps) {
-                    val ctr = center(sq, cell)
-                    drawCircle(PondColors.halo, r * (1.1f + 0.08f * p), ctr, alpha = 0.16f + 0.14f * p)
-                    drawCircle(PondColors.halo, r * (1.04f + 0.08f * p), ctr, alpha = 0.75f + 0.25f * p, style = Stroke(cell * 0.055f))
+                    val ctr = leafCenter(sq, cell)
+                    val r = leafRadius(sq, cell)
+                    // Lueur douce autour, puis un anneau doré net : la feuille garde sa couleur.
+                    drawCircle(PondColors.halo, r * (1.12f + 0.06f * p), ctr, alpha = 0.22f + 0.22f * p, style = Stroke(cell * 0.12f))
+                    drawCircle(PondColors.halo, r * 1.05f, ctr, alpha = 0.95f, style = Stroke(cell * 0.045f))
                 }
                 // Nénuphar quitté : il s'enfonce, entouré de ronds dans l'eau et de bulles.
                 val s = sink.value
                 if (g.lastFrom >= 0 && s < 1f) {
-                    val ctr = center(g.lastFrom, cell)
+                    val ctr = leafCenter(g.lastFrom, cell)
+                    val r = leafRadius(g.lastFrom, cell)
                     val k = ((s - 0.12f) / 0.88f).coerceIn(0f, 1f)
-                    drawLeaf(ctr, r * (1f - 0.55f * k), g.lastFrom, alpha = 1f - k)
+                    drawLeaf(g.lastFrom, ctr, r * (1f - 0.55f * k), alpha = 1f - k)
                     for (i in 0..2) {
                         val rp = (k * 1.3f - i * 0.18f).coerceIn(0f, 1f)
                         if (rp > 0f) drawCircle(PondColors.ripple, r * (0.6f + rp * 1.05f), ctr, alpha = (1f - rp) * 0.7f, style = Stroke(cell * 0.03f))
@@ -365,70 +514,47 @@ private fun PondBoard(
                 val t = hop.value
                 val e = endFx.value
                 val plouf = g.finished && !g.wonAll
-                // Nénuphar sous le canard : petit rebond à l'atterrissage, ou bascule quand il n'y a plus d'issue.
-                run {
-                    val ctr = center(g.duckSq, cell)
-                    if (plouf) {
-                        if (e < 1f) withTransform({ scale(1f, 1f - 0.65f * e, pivot = ctr) }) { drawLeaf(ctr, r, g.duckSq, alpha = 1f - e) }
-                    } else {
-                        val b = if (t > 0.78f) sin(PI * (t - 0.78f) / 0.22f).toFloat() else 0f
-                        drawLeaf(ctr, r * (1f - 0.1f * b), g.duckSq)
-                        if (hasLotus(g.duckSq)) drawLotus(ctr, r * (1f - 0.1f * b), g.duckSq)
-                    }
-                }
-                // Le canard : saut en arc avec son ombre sur l'eau, puis il flotte.
-                val to = center(g.duckSq, cell)
-                val from = if (g.lastFrom >= 0 && t < 1f) center(g.lastFrom, cell) else to
-                val pos = from + (to - from) * t
-                val lift = if (from != to) sin(PI * t).toFloat() * cell * 0.55f else 0f
-                val liftRatio = lift / (cell * 0.55f)
-                drawOval(
-                    PondColors.shadow.copy(alpha = 0.35f * (1f - 0.5f * liftRatio)),
-                    pos + Offset(-cell * 0.28f * (1f - 0.35f * liftRatio), r * 0.5f), Size(cell * 0.56f * (1f - 0.35f * liftRatio), cell * 0.16f),
-                )
-                // Le canard tient dans sa case (rangée du haut comprise) : base un peu sous le centre du nénuphar.
-                val side = cell * 0.9f
-                val bobY = (bob.value - 0.5f) * cell * 0.04f
-                val sinkY = if (plouf) cell * 0.2f * min(1f, e * 2f) else 0f
-                val tilt = if (plouf) -14f * min(1f, e * 2f) else 0f
-                val squash = if (t > 0.85f) 1f - 0.12f * sin(PI * (t - 0.85f) / 0.15f).toFloat() else 1f
-                val anchor = Offset(pos.x, pos.y + side * 0.45f - lift + bobY + sinkY)
-                withTransform({
-                    rotate(tilt, pivot = anchor)
-                    scale(if (g.facingRight) -1f else 1f, squash, pivot = anchor)
-                }) {
-                    drawImage(
-                        duck, dstOffset = IntOffset((anchor.x - side / 2).toInt(), (anchor.y - side).toInt()),
-                        dstSize = IntSize(side.toInt(), side.toInt()), filterQuality = FilterQuality.Medium,
-                    )
-                }
+                val home = leafCenter(g.duckSq, cell)
+                val homeR = leafRadius(g.duckSq, cell)
+                // Nénuphar sous le caneton : petit rebond à l'atterrissage, ou il s'enfonce quand il n'y a plus d'issue.
                 if (plouf) {
-                    // Il flotte, l'air penaud : la base dans l'eau, des ronds autour, et la gerbe du « Plouf ! ».
-                    val w = min(1f, e * 2f)
-                    drawOval(PondColors.waterLight.copy(alpha = 0.85f * w), Offset(anchor.x - side * 0.42f, anchor.y - side * 0.2f), Size(side * 0.84f, side * 0.34f))
+                    if (e < 1f) drawLeaf(g.duckSq, home, homeR * (1f - 0.5f * e), alpha = 1f - e)
+                } else {
+                    val b = if (t > 0.78f) sin(PI * (t - 0.78f) / 0.22f).toFloat() else 0f
+                    drawLeaf(g.duckSq, home, homeR * (1f - 0.1f * b))
+                    if (hasLotus(g.duckSq)) drawLotus(home, homeR * (1f - 0.1f * b), g.duckSq)
+                }
+                // Le caneton : saut en arc avec son ombre sur l'eau ; il tient toujours dans sa case.
+                val from = if (g.lastFrom >= 0 && t < 1f) leafCenter(g.lastFrom, cell) else home
+                val pos = from + (home - from) * t
+                val lift = if (from != home) sin(PI * t).toFloat() * cell * 0.5f else 0f
+                val liftRatio = lift / (cell * 0.5f)
+                if (!plouf) drawOval(
+                    PondColors.shadow.copy(alpha = 0.4f * (1f - 0.5f * liftRatio)),
+                    pos + Offset(-cell * 0.26f * (1f - 0.35f * liftRatio), cell * 0.14f), Size(cell * 0.52f * (1f - 0.35f * liftRatio), cell * 0.14f),
+                )
+                val unit = cell * 0.8f
+                val bobY = (bob.value - 0.5f) * cell * 0.035f
+                val w = if (plouf) min(1f, e * 2f) else 0f
+                val squash = if (t > 0.85f) 1f - 0.12f * sin(PI * (t - 0.85f) / 0.15f).toFloat() else 1f
+                val anchor = Offset(pos.x, pos.y + cell * 0.22f - lift + bobY + cell * 0.12f * w)
+                drawDuckling(anchor, unit, g.facingRight, -12f * w, squash, w, if (g.wonAll) min(1f, e * 3f) else 0f)
+                if (plouf) {
+                    // Il flotte, l'air penaud : des ronds autour, et la gerbe du « Plouf ! ».
                     for (i in 0..2) {
                         val rp = ((flow.value * 5f + i / 3f) % 1f)
-                        drawCircle(PondColors.ripple, side * (0.45f + rp * 0.5f), Offset(anchor.x, anchor.y - side * 0.03f), alpha = (1f - rp) * 0.5f * w, style = Stroke(cell * 0.025f))
+                        drawCircle(PondColors.ripple, cell * (0.35f + rp * 0.4f), Offset(anchor.x, anchor.y - cell * 0.02f), alpha = (1f - rp) * 0.5f * w, style = Stroke(cell * 0.025f))
                     }
                     if (e < 1f) for (i in 0 until 12) {
-                        val a = Math.toRadians((i * 30.0 + 15.0))
+                        val a = Math.toRadians(i * 30.0 + 15.0)
                         val v = cell * (0.55f + 0.08f * (i * 7 % 5))
-                        val dp = Offset(anchor.x + cos(a).toFloat() * v * e, anchor.y - side * 0.1f - abs(sin(a).toFloat()) * v * 1.3f * e + cell * 1.4f * e * e)
+                        val dp = Offset(anchor.x + cos(a).toFloat() * v * e, anchor.y - cell * 0.1f - abs(sin(a).toFloat()) * v * 1.3f * e + cell * 1.4f * e * e)
                         drawCircle(PondColors.ripple, cell * 0.045f, dp, alpha = 1f - e)
                     }
                 }
-                if (g.wonAll) {
-                    // Tour parfait : couronne dorée et pluie d'étoiles.
-                    val top = Offset(anchor.x, anchor.y - side * 1.02f)
-                    val cw = side * 0.42f
-                    val crown = Path().apply {
-                        moveTo(top.x - cw / 2, top.y)
-                        lineTo(top.x - cw / 2, top.y - cw * 0.45f); lineTo(top.x - cw / 4, top.y - cw * 0.2f)
-                        lineTo(top.x, top.y - cw * 0.55f); lineTo(top.x + cw / 4, top.y - cw * 0.2f)
-                        lineTo(top.x + cw / 2, top.y - cw * 0.45f); lineTo(top.x + cw / 2, top.y); close()
-                    }
-                    drawPath(crown, PondColors.gold, alpha = min(1f, e * 3f))
-                    if (e < 1f) for (i in 0 until 28) {
+                if (g.wonAll && e < 1f) {
+                    // Tour parfait : pluie d'étoiles.
+                    for (i in 0 until 28) {
                         val x = ((i * 0.37f + 0.11f) % 1f) * size.width
                         val y = (-0.1f + e * 1.25f - (i * 0.29f % 0.4f)) * size.height
                         if (y > -cell && y < size.height + cell) {

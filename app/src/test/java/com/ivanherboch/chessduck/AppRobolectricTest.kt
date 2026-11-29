@@ -300,17 +300,17 @@ class AppRobolectricTest {
         settle(2000) // au-delà de 1,5 s : le compte repart de zéro
         repeat(5) { duck.performTouchInput { click() }; rule.mainClock.advanceTimeBy(200) }
         settle(1500); shot("9a_mare")
-        rule.onNodeWithText("Score : 1 / 64").assertIsDisplayed()
+        rule.onNodeWithText("1 / 64").assertIsDisplayed()
         rule.onNodeWithText("Record", substring = true).assertIsDisplayed()
         // Les onglets sont cachés sous la mare (ni visibles ni annoncés).
         rule.onAllNodesWithContentDescription("Problèmes joués", substring = true).assertCountEquals(0)
-        // Grille de taille maximale : huit cases occupent toute la largeur, au rembourrage près.
+        // Grille de taille maximale : huit cases occupent toute la largeur, au rembourrage et au cadre d'herbe près.
         val density = rule.activity.resources.displayMetrics.density
         val cell = rule.onNodeWithContentDescription("a1, ", substring = true).fetchSemanticsNode().boundsInRoot.width / density
         val width = rule.onRoot().fetchSemanticsNode().boundsInRoot.width / density
-        assertTrue("grille de ${cell * 8} dp sur $width dp", cell * 8 >= width - 17f)
+        assertTrue("grille de ${cell * 8} dp sur $width dp", cell * 8 >= width - 26f)
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("nénuphar atteignable", substring = true)).onFirst().performClick(); settle(1200)
-        rule.onNodeWithText("Score : 2 / 64").assertExists(); shot("9b_mare_saut")
+        rule.onNodeWithText("2 / 64").assertExists(); shot("9b_mare_saut")
         // On saute jusqu'à ne plus pouvoir : « Plouf ! ».
         var guard = 0
         while (guard++ < 64 && rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("nénuphar atteignable", substring = true)).fetchSemanticsNodes().isNotEmpty()) {
@@ -332,7 +332,7 @@ class AppRobolectricTest {
         val duck = rule.onNodeWithTag("mascot_duck")
         repeat(5) { duck.performTouchInput { click() }; rule.mainClock.advanceTimeBy(200) }
         settle(1500); shot("9d_mare_grande_police")
-        rule.onNodeWithText("Score : 1 / 64").assertIsDisplayed()
+        rule.onNodeWithText("1 / 64").assertIsDisplayed()
         rule.onNodeWithText("Record", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Recommencer").assertIsDisplayed()
     }
