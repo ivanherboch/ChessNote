@@ -122,6 +122,8 @@ object PondColors {
     /** Halo des nénuphars atteignables : doré clair, nettement visible sur l'eau (≥ 3:1, ContrastTest). */
     val halo = Color(0xFFFFE08A)
     val ripple = Color(0xCCE6FFFF)
+    /** Ombre des vaguelettes : la pente de la vague tournée vers l'ombre, et le creux sombre du plongeon. */
+    val rippleShade = Color(0xFF053A43)
     // Fleurs de nénuphar : pétales blancs au cœur, rose de plus en plus vif vers la pointe, cœur doré.
     val lotusPink = Color(0xFFF7A8C4)
     val lotusWhite = Color(0xFFFFF7FB)

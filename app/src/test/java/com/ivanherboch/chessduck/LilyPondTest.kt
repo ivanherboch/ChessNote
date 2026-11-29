@@ -1,11 +1,18 @@
 package com.ivanherboch.chessduck
 
 import com.ivanherboch.chessduck.data.Settings
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import com.ivanherboch.chessduck.feature.LilyPondState
+import com.ivanherboch.chessduck.feature.PondWave
+import com.ivanherboch.chessduck.feature.leafCenter
+import com.ivanherboch.chessduck.feature.padSway
+import com.ivanherboch.chessduck.feature.pondWaves
 import com.ivanherboch.chessduck.vm.FakeSettings
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -106,6 +113,47 @@ class LilyPondTest {
         }
         // Loin du bord, la tour reste droite.
         for (n in 1..5) assertEquals(0f, com.ivanherboch.chessduck.feature.hatFall(n, 0f, -10f, 1f))
+    }
+
+    /**
+     * Ondes de la mare : elles s'élargissent en s'affaiblissant, chaque crête traversant le train de vagues ; au plouf,
+     * gouttes et fleurs font leurs propres ronds ; à la fin du plouf, plus aucune onde ne berce les nénuphars (rien ne
+     * reste figé en pleine vague), seul le canard qui flotte fait encore onduler l'eau, doucement.
+     */
+    @Test
+    fun pondWavesSpreadThenSettle() {
+        val early = PondWave(Offset.Zero, 0.2f, 1f)
+        val late = PondWave(Offset.Zero, 1f, 1f)
+        assertTrue(late.group > early.group && late.length > early.length)
+        assertTrue(late.amplitude(late.group) < early.amplitude(early.group))
+        // Une crête va plus vite que le train : elle le traverse, de l'arrière vers l'avant.
+        assertTrue(early.speed > early.group / early.age)
+        var crests = 0
+        late.forEachCrest { _, d, a -> crests++; assertTrue(d > 0f && a > 0f) }
+        assertTrue("$crests crêtes", crests in 3..9)
+
+        val cell = 100f
+        val area = Size(800f, 800f)
+        // Canard sur d4, tous ses sauts coulés : c'est le plouf ; deux fleurs au chapeau.
+        val sunk = listOf(44, 37, 21, 12, 10, 17, 33, 42).fold(0L) { m, q -> m or (1L shl q) }
+        val g = LilyPondState(27, sunk, lastFrom = 44, flowerMask = (1L shl 10) or (1L shl 21) or (1L shl 63))
+        assertTrue(g.finished && !g.wonAll && g.flowers == 2)
+        assertTrue(pondWaves(g, cell, area, sink = 1f, e = 0.2f).isEmpty()) // pas encore plongé
+        val mid = pondWaves(g, cell, area, sink = 1f, e = 0.75f)
+        assertTrue(mid.size > 3 && mid.first().power > 0.5f)
+        assertTrue(mid.any { it.seed >= 200 }) // les fleurs retombées
+        assertTrue(padSway(mid, leafCenter(28, cell), cell) != null) // e4, juste à côté : bercé
+        for (e in listOf(0.999f, 1f)) {
+            val end = pondWaves(g, cell, area, sink = 1f, e = e)
+            assertTrue(end.all { it.power < 0.001f })
+        }
+        assertNull(padSway(pondWaves(g, cell, area, sink = 1f, e = 1f), leafCenter(28, cell), cell))
+        val calm = pondWaves(g, cell, area, sink = 1f, e = 1f, flow = 0.03f)
+        assertTrue(calm.isNotEmpty() && calm.all { it.power < 0.6f })
+        // Feuille quittée qui coule : son onde s'éteint avec elle.
+        val jump = LilyPondState(37, 1L shl 27, lastFrom = 27)
+        assertTrue(pondWaves(jump, cell, area, sink = 0.4f, e = -1f).size == 1)
+        assertTrue(pondWaves(jump, cell, area, sink = 1f, e = -1f).isEmpty())
     }
 
     /** Grenouille surfeuse : elle arrive avec la 5e fleur, puis suit le canard dans la case d'eau qu'il vient de quitter. */

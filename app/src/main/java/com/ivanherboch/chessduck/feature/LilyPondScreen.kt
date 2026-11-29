@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -126,13 +127,8 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Durées des animations (ms) : saut du canard, feuille qui coule, « Plouf ! » final. */
+/** Durée du saut du canard (ms) ; celles de la feuille qui coule et du « Plouf ! » sont avec les ondes (PondWaves.kt). */
 private const val HOP_MS = 380
-private const val SINK_MS = 760
-private const val PLOUF_MS = 2400
-
-/** Instant du plongeon dans la chronologie du « Plouf ! » (0 à 1) : gerbe, mot et bruitage partent ensemble. */
-private const val PLOUF_IMPACT = 0.3f
 
 /** Cueillette d'une fleur (ms), et instant (0 à 1) où elle se pose sur le chapeau. */
 private const val PICK_MS = 700
@@ -198,7 +194,7 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
     val waves = rememberInfiniteTransition(label = "mare")
     val pulse = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "halo")
     val bob = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flotte")
-    val flow = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "reflets")
+    val flow = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(FLOW_MS, easing = LinearEasing)), label = "reflets")
 
     val score = game.visitedCount
     val record = max(max(storedBest, 0), score)
@@ -443,18 +439,6 @@ private fun AutoLine(text: String, style: TextStyle, minSp: Int) {
 }
 
 /** Centre de la case [sq] (rangée 8 en haut, comme l'échiquier vu des Blancs). */
-private fun cellCenter(sq: Int, cell: Float) = Offset((fileOf(sq) + 0.5f) * cell, (7 - rankOf(sq) + 0.5f) * cell)
-
-/** Nombre pseudo-aléatoire fixe (0..1) par case : chaque nénuphar a sa taille, sa teinte et sa place, toujours les mêmes. */
-private fun noise(sq: Int, salt: Int): Float {
-    var x = sq * 374_761_393 + salt * 668_265_263
-    x = (x xor (x ushr 13)) * 1_274_126_177
-    return ((x xor (x ushr 16)) and 0xFFFF) / 65_535f
-}
-
-/** Nénuphar de la case [sq] : légèrement décalé et de taille variable, pour un aspect naturel. */
-private fun leafCenter(sq: Int, cell: Float) = cellCenter(sq, cell) + Offset((noise(sq, 1) - 0.5f) * cell * 0.08f, (noise(sq, 2) - 0.5f) * cell * 0.08f)
-private fun leafRadius(sq: Int, cell: Float) = cell * (0.40f + 0.04f * noise(sq, 3))
 private fun slitAngle(sq: Int) = noise(sq, 5) * 360f
 
 
@@ -706,9 +690,6 @@ private fun starPath(c: Offset, r: Float, turn: Float): Path = Path().apply {
     close()
 }
 
-/** Progression de [e] sur l'intervalle [a, b], bornée à 0..1. */
-private fun span(e: Float, a: Float, b: Float) = ((e - a) / (b - a)).coerceIn(0f, 1f)
-
 /** Arrivée qui dépasse un peu sa taille puis revient, comme une bulle de bande dessinée qui éclate à l'écran. */
 private fun backOut(x: Float): Float {
     val c = 2.4f
@@ -740,12 +721,14 @@ private fun DrawScope.drawHopShadow(pos: Offset, cell: Float, liftRatio: Float, 
 /**
  * Le « Plouf ! » quand plus aucun nénuphar n'est à portée ([e] : 0 à 1 sur [PLOUF_MS]).
  * 1. Le nénuphar tangue sous le canard affolé (gouttes de sueur), puis s'enfonce ; le canard sursaute, bec en l'air.
- * 2. Il retombe bec en avant et plonge à [PLOUF_IMPACT] : couronne d'eau, gouttes en éventail, ronds d'écume, et le
- *    mot « PLOUF ! » qui éclate dans sa bulle de bande dessinée.
+ * 2. Il retombe bec en avant et plonge à [PLOUF_IMPACT] : couronne d'eau, gouttes qui retombent tout autour, et le
+ *    mot « PLOUF ! » qui éclate dans sa bulle de bande dessinée. Les ondes et l'écume sont dessinées sous les nénuphars
+ *    (voir [pondWaves]).
  * 3. Il remonte en dodelinant, étourdi (trois étoiles tournent au-dessus de sa tête), puis flotte, penaud, la tête
  *    basse ; sous la ligne d'eau, on devine son corps par transparence.
  * Le chapeau ([hat] fleurs) se dandine pendant l'affolement ; au plongeon, les fleurs s'envolent et retombent flotter
  * autour du canard. [leafFlower] / [leafFlowerScale] : fleur encore sur la feuille (cueillette en cours).
+ * [splash] : point de chute (voir [ploufCenter]).
  * Quelques dizaines de formes par image au plus, et seulement pendant la gerbe.
  */
 private fun DrawScope.drawPlouf(
@@ -769,6 +752,7 @@ private fun DrawScope.drawPlouf(
     stolen: Int,
     sprites: List<ImageBitmap>,
     restPose: DuckPose,
+    splash: Offset,
 ) {
     val unit = cell * 0.74f
     val pi = PI.toFloat()
@@ -843,44 +827,31 @@ private fun DrawScope.drawPlouf(
     val inWater = e >= PLOUF_IMPACT
 
     if (!inWater) drawHopShadow(pos, cell, (lift - min(0f, dy) * cell) / (cell * 0.5f), 1f - span(e, 0.2f, PLOUF_IMPACT))
-    // Ronds d'écume du plongeon, puis ronds paisibles autour du canard qui flotte.
-    for (j in 0..1) {
-        val k = span(e, PLOUF_IMPACT + 0.05f * j, PLOUF_IMPACT + 0.05f * j + 0.45f)
-        if (k > 0f && k < 1f) drawCircle(PondColors.ripple, cell * (0.35f + 1.05f * k), surface, alpha = (1f - k) * 0.85f, style = Stroke(cell * (0.015f + 0.05f * (1f - k))))
-    }
-    val calm = span(e, 0.45f, 0.65f)
-    if (calm > 0f) for (i in 0..2) {
-        val rp = (flow * 5f + i / 3f) % 1f
-        drawCircle(PondColors.ripple, cell * (0.35f + rp * 0.4f), surface, alpha = (1f - rp) * 0.5f * calm, style = Stroke(cell * 0.025f))
-    }
 
     // Les fleurs du chapeau, envolées au plongeon : en vol (dessinées après le canard), puis posées sur l'eau, où elles
-    // flottent en s'éloignant doucement (dessinées avant lui), chacune avec son rond dans l'eau. Celles que la
-    // grenouille a déjà chipées ([stolen], un bit par fleur) ne sont plus sur l'eau.
-    val flight = { i: Int -> span(e, PLOUF_IMPACT + 0.03f * i, PLOUF_IMPACT + 0.26f + 0.03f * i) }
+    // flottent en s'éloignant doucement (dessinées avant lui). Celles que la grenouille a déjà chipées ([stolen], un bit
+    // par fleur) ne sont plus sur l'eau.
+    val flight = { i: Int -> span(e, PLOUF_IMPACT + 0.03f * i, ploufFlowerLands(i)) }
     fun flowerSpot(i: Int) = ploufFlowerAt(i, hat, surface, cell, size, 0f)
     if (inWater) for (i in 0 until hat) if (flight(i) >= 1f && (stolen ushr i) and 1 == 0) {
-        val landed = PLOUF_IMPACT + 0.26f + 0.03f * i
-        val at = ploufFlowerAt(i, hat, surface, cell, size, e)
-        val kr = span(e, landed, landed + 0.2f)
-        if (kr < 1f) drawCircle(PondColors.ripple, cell * (0.15f + 0.35f * kr), at, alpha = (1f - kr) * 0.8f, style = Stroke(cell * 0.025f))
-        drawLotusTop(at, cell * 0.17f, i * 40f)
+        drawLotusTop(ploufFlowerAt(i, hat, surface, cell, size, e), cell * 0.17f, i * 40f)
     }
 
     // Le canard : entier tant qu'il est hors de l'eau ; ensuite coupé à la ligne d'eau, le dessous vu par transparence,
-    // entre les deux moitiés d'un anneau d'eau (l'arrière derrière lui, l'avant devant).
+    // entre les deux moitiés d'un bourrelet d'eau (l'arrière derrière lui, l'avant devant), épais au milieu et effilé
+    // aux bouts, qui respire doucement.
     if (inWater) {
         val ringW = unit * 1.2f * (1f + 0.35f * (1f - span(e, PLOUF_IMPACT, 0.55f)) + 0.04f * sin(flow * 12f * pi))
         val ringH = unit * 0.24f
         val ringTL = Offset(anchor.x + side * unit * 0.04f - ringW / 2f, wl - ringH / 2f)
-        drawArc(PondColors.ripple, 180f, 180f, false, ringTL, Size(ringW, ringH), alpha = 0.7f, style = Stroke(cell * 0.03f))
+        drawPath(waterLip(ringTL, Size(ringW, ringH), front = false), Color.White, alpha = 0.5f)
         clipRect(top = wl, bottom = wl + unit) {
             drawContext.canvas.saveLayer(Rect(anchor.x - unit, wl, anchor.x + unit, wl + unit), ghost)
             drawDuckling(sprites, pose, anchor, unit, g.facingRight, tilt, squash, 0f)
             drawContext.canvas.restore()
         }
         clipRect(bottom = wl) { drawDuckling(sprites, pose, anchor, unit, g.facingRight, tilt, squash, 0f) }
-        drawArc(PondColors.ripple, 0f, 180f, false, ringTL, Size(ringW, ringH), alpha = 0.95f, style = Stroke(cell * 0.04f))
+        drawPath(waterLip(ringTL, Size(ringW, ringH), front = true), Color.White, alpha = 0.92f)
     } else {
         val fall = hatFall(g.flowers, hatSway, (cell * 0.03f - anchor.y) / unit, hatDir)
         drawDuckling(sprites, pose, anchor, unit, g.facingRight, tilt, squash, 0f, hat, hatSway, hatBounce, fall)
@@ -936,13 +907,16 @@ private fun DrawScope.drawPlouf(
         }
         drawOval(Color.White, Offset(anchor.x - unit * 0.72f, wl - unit * 0.16f * rise), Size(unit * 1.44f, unit * 0.32f * rise), alpha = a)
     }
-    val kd = span(e, PLOUF_IMPACT, PLOUF_IMPACT + 0.42f)
-    if (kd > 0f && kd < 1f) for (i in 0 until 16) {
-        val a = (-165f + 10f * i) * pi / 180f
-        val v = cell * (3.6f + 1.4f * noise(i, 11))
-        // Trajectoire en cloche : chaque goutte retombe sur la ligne d'eau à la fin de la gerbe.
-        val d = Offset(surface.x + cos(a) * v * 0.35f * kd, wl + sin(a) * v * kd + v * kd * kd)
-        drawCircle(if (i % 3 == 0) PondColors.spray else Color.White, cell * (0.028f + 0.03f * noise(i, 12)), d, alpha = 1f - span(kd, 0.75f, 1f))
+    // Chaque goutte file en cloche vers son point de chute, tout autour du canard (les plus hautes retombent en
+    // dernier) ; dans l'eau, elle y fait son petit rond.
+    for (i in 0 until PLOUF_DROPS) {
+        val kd = span(e, PLOUF_IMPACT, ploufDropLands(i))
+        if (kd <= 0f || kd >= 1f) continue
+        val spot = ploufDropSpot(i, splash, cell)
+        val out = spot - splash
+        val ground = splash + out * (0.2f + 0.8f * kd)
+        val up = cell * (0.7f + 0.9f * noise(i, 13)) * 4f * kd * (1f - kd)
+        drawCircle(if (i % 3 == 0) PondColors.spray else Color.White, cell * (0.026f + 0.028f * noise(i, 12)) * (1f - 0.3f * kd), ground - Offset(0f, up), alpha = 1f - span(kd, 0.85f, 1f))
     }
 
     // 3. Étourdi : trois étoiles tournent au-dessus de sa tête pendant qu'il remonte.
@@ -1192,21 +1166,6 @@ private fun DrawScope.drawSurfWave(pos: Offset, t: Offset, side: Offset, k: Floa
         val p = nose + side * (sd * cell * (0.05f + 0.05f * j)) - t * (cell * 0.03f * j) + up * (cell * 0.03f * (2 - j))
         drawCircle(Color.White, cell * (0.022f - 0.004f * j), p, alpha = 0.8f * speed)
     }
-}
-
-/**
- * Fleur [i] (sur [n]) du chapeau, retombée sur l'eau après le plouf autour de la ligne d'eau du canard ([surface]) :
- * son point de chute, puis sa lente dérive vers le large ([e] : avancement du plouf ; 0 donne le point de chute).
- */
-private fun ploufFlowerAt(i: Int, n: Int, surface: Offset, cell: Float, area: Size, e: Float): Offset {
-    val a = (200f + i * 360f / n + noise(i, 23) * 30f) * PI.toFloat() / 180f
-    val d = cell * (0.62f + 0.2f * noise(i, 21))
-    val m = cell * 0.25f
-    val spot = Offset((surface.x + cos(a) * d).coerceIn(m, area.width - m), (surface.y + sin(a) * d * 0.8f).coerceIn(m, area.height - m))
-    val landed = PLOUF_IMPACT + 0.26f + 0.03f * i
-    val away = spot - surface
-    val len = away.getDistance().coerceAtLeast(1f)
-    return spot + away * (cell * 0.12f * span(e, landed, 1f) / len)
 }
 
 /** Tournée de la grenouille voleuse : de chez elle, la fleur la plus proche, puis la plus proche de celle-ci, etc. */
@@ -1459,25 +1418,67 @@ private fun PondBoard(
     remember(duckSprites) { duckSprites.forEach { it.asAndroidBitmap().setHasMipMap(true); it.prepareToDraw() } }
     val measurer = rememberTextMeasurer()
     Box(modifier) {
-        // Couche fixe : seuls les nénuphars à flot qui ne bougent pas (ni sous le canard, ni en train de couler).
+        // Les ondes du moment : feuille quittée qui coule, plouf ([flow] en plus : le canard qui flotte fait onduler l'eau).
+        // Les animations ne sont lues que si elles jouent : au repos, les couches de l'eau et des nénuphars restent figées.
+        fun DrawScope.liveWaves(g: LilyPondState, cell: Float, calm: Boolean): List<PondWave> {
+            val plouf = g.finished && !g.wonAll
+            val e = if (plouf) endFx.value else -1f
+            return pondWaves(g, cell, size, if (g.lastFrom >= 0) sink.value else 1f, e, if (calm && plouf && e > PLOUF_IMPACT) flow.value else null)
+        }
+        // Couche fixe : l'eau et son damier discret (la géométrie des sauts en L se lit d'un coup d'œil).
         Spacer(
             Modifier.fillMaxSize().graphicsLayer().drawWithCache {
                 val cell = size.width / 8f
                 val water = Brush.verticalGradient(listOf(PondColors.waterLight, PondColors.waterDeep))
+                onDrawBehind {
+                    drawRect(water)
+                    for (sq in 0 until 64) if ((fileOf(sq) + rankOf(sq)) % 2 == 0) {
+                        drawRect(PondColors.waterCheck, Offset(fileOf(sq) * cell, (7 - rankOf(sq)) * cell), Size(cell, cell))
+                    }
+                }
+            },
+        )
+        // Ondes et écume, sous les nénuphars (qui cachent l'eau qu'ils recouvrent), et clapotis contre leurs bords.
+        Spacer(
+            Modifier.fillMaxSize().graphicsLayer().drawBehind {
+                val g = current
+                val cell = size.width / 8f
+                val waves = liveWaves(g, cell, calm = true)
+                if (waves.isEmpty()) return@drawBehind
+                val e = if (g.finished && !g.wonAll) endFx.value else -1f
+                if (e > PLOUF_IMPACT && e < 1f) drawPloufFoam(ploufCenter(g.duckSq, cell), (e - PLOUF_IMPACT) * PLOUF_MS / 1000f, cell)
+                for (w in waves) drawPondWave(w, cell)
+                val passing = waves.filter { it.power >= 0.15f }
+                if (passing.isNotEmpty()) for (sq in 0 until 64) if (!g.isSunk(sq) && sq != g.duckSq) {
+                    val c = leafCenter(sq, cell)
+                    val sway = padSway(passing, c, cell)
+                    drawPadLap(passing, c + (sway?.shift ?: Offset.Zero), leafRadius(sq, cell) * (sway?.scale ?: 1f), cell)
+                }
+            },
+        )
+        // Nénuphars à flot (ni sous le canard, ni en train de couler) : immobiles, sauf quand une onde passe et les berce.
+        Spacer(
+            Modifier.fillMaxSize().graphicsLayer().drawWithCache {
+                val cell = size.width / 8f
                 val leaves = (0 until 64).filter { !game.isSunk(it) && it != game.duckSq }
                 val paths = leaves.associateWith { leafPath(leafCenter(it, cell), leafRadius(it, cell), slitAngle(it)) }
                 val brushes = leaves.associateWith { leafBrush(it, leafCenter(it, cell), leafRadius(it, cell)) }
                 onDrawBehind {
-                    drawRect(water)
-                    // Damier discret : la géométrie des sauts en L se lit d'un coup d'œil.
-                    for (sq in 0 until 64) if ((fileOf(sq) + rankOf(sq)) % 2 == 0) {
-                        drawRect(PondColors.waterCheck, Offset(fileOf(sq) * cell, (7 - rankOf(sq)) * cell), Size(cell, cell))
-                    }
+                    val waves = liveWaves(game, cell, calm = false)
                     for (sq in leaves) {
                         val ctr = leafCenter(sq, cell)
                         val r = leafRadius(sq, cell)
-                        drawLeaf(sq, ctr, r, path = paths.getValue(sq), brush = brushes.getValue(sq))
-                        if (game.hasFlower(sq)) drawLotus(ctr, r, sq)
+                        val sway = if (waves.isEmpty()) null else padSway(waves, ctr, cell)
+                        if (sway == null) {
+                            drawLeaf(sq, ctr, r, path = paths.getValue(sq), brush = brushes.getValue(sq))
+                            if (game.hasFlower(sq)) drawLotus(ctr, r, sq)
+                        } else withTransform({
+                            translate(sway.shift.x, sway.shift.y)
+                            scale(sway.scale, sway.scale, pivot = ctr)
+                        }) {
+                            drawLeaf(sq, ctr, r, path = paths.getValue(sq), brush = brushes.getValue(sq))
+                            if (game.hasFlower(sq)) drawLotus(ctr, r, sq)
+                        }
                     }
                 }
             },
@@ -1520,17 +1521,13 @@ private fun PondBoard(
                             drawPath(sparklePath(fc + Offset(r * 0.5f, -r * 0.55f), cell * 0.11f * k), Color.White, alpha = k)
                         }
                     }
-                    // Nénuphar quitté : il s'enfonce, entouré de ronds dans l'eau et de bulles.
+                    // Nénuphar quitté : il s'enfonce en laissant remonter des bulles (son onde est sous les nénuphars).
                     val s = sink.value
                     if (g.lastFrom >= 0 && s < 1f) {
                         val ctr = leafCenter(g.lastFrom, cell)
                         val r = leafRadius(g.lastFrom, cell)
                         val k = ((s - 0.12f) / 0.88f).coerceIn(0f, 1f)
                         drawLeaf(g.lastFrom, ctr, r * (1f - 0.55f * k), alpha = 1f - k)
-                        for (i in 0..2) {
-                            val rp = (k * 1.3f - i * 0.18f).coerceIn(0f, 1f)
-                            if (rp > 0f) drawCircle(PondColors.ripple, r * (0.6f + rp * 1.05f), ctr, alpha = (1f - rp) * 0.7f, style = Stroke(cell * 0.03f))
-                        }
                         for (i in 0..3) {
                             val bx = ctr.x + (i - 1.5f) * r * 0.3f
                             val by = ctr.y + r * 0.2f - k * r * (0.6f + 0.15f * i)
@@ -1595,7 +1592,7 @@ private fun PondBoard(
                         else -> DuckPose.STANDARD
                     }
                     if (plouf) {
-                        drawPlouf(g, e, cell, home, homeR, pos, lift, bobY, flow.value, word, burst, ghost, hat, hatBounce, hatDir, leafFlower, leafFlowerScale, stolen, duckSprites, pose)
+                        drawPlouf(g, e, cell, home, homeR, pos, lift, bobY, flow.value, word, burst, ghost, hat, hatBounce, hatDir, leafFlower, leafFlowerScale, stolen, duckSprites, pose, ploufCenter(g.duckSq, cell))
                         // La voleuse passe devant tout le monde ; tournée finie, elle se repose chez elle, coiffée du chapeau.
                         if (thief != null) {
                             if (st < 1f) drawFrogThief(cell, frogHome, thief.first, st, bobY)

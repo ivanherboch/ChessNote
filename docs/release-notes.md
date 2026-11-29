@@ -1,3 +1,9 @@
+## ChessDuck 4.10.1 — finitions
+
+APK Android signé, hors-ligne (seule la recherche de mise à jour contacte GitHub) ; Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64.
+
+- Petites finitions graphiques.
+
 ## ChessDuck 4.10.0 — mises à jour depuis l'application
 
 APK Android signé, hors-ligne (seule la recherche de mise à jour contacte GitHub) ; Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64.
