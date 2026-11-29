@@ -86,6 +86,24 @@ class LilyPondTest {
         assertFalse(LilyPondState.verdict(splash.copy(flowerMask = 1L shl 40)).contains("Chapeau"))
     }
 
+    /**
+     * Chapeau à fleurs sur la rangée du haut : il ne dépasse jamais de la mare (sinon il serait coupé par son bord). Le
+     * pire cas est un canard sur la rangée du haut, sa feuille décalée vers le haut : 0,67 case entre ses pieds et le bord
+     * (0,64 case de place une fois la marge ôtée), soit 0,865 unité de canard (0,74 case).
+     */
+    @Test
+    fun flowerHatStaysInsideThePond() {
+        val ceiling = -(0.67f - 0.03f) / 0.74f
+        for (n in 1..5) for (sway in listOf(-2.5f, 0f, 2.5f, 6f)) for (dir in listOf(1f, -1f)) {
+            val fall = com.ivanherboch.chessduck.feature.hatFall(n, sway, ceiling, dir)
+            val top = com.ivanherboch.chessduck.feature.hatTop(n, sway, fall)
+            assertTrue("$n fleurs, balancement $sway, côté $dir : haut $top, plafond $ceiling", top >= ceiling)
+            assertTrue(fall * dir >= 0f) // la tour se couche du côté demandé
+        }
+        // Loin du bord, la tour reste droite.
+        for (n in 1..5) assertEquals(0f, com.ivanherboch.chessduck.feature.hatFall(n, 0f, -10f, 1f))
+    }
+
     @Test
     fun recordOnlyGoesUp() = runBlocking {
         val prefs = FakeSettings(Settings())
