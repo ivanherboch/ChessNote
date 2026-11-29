@@ -616,11 +616,54 @@ private fun DrawScope.drawPick(p: Float, from: Offset, to: Offset, startH: Float
     }
 }
 
+// Bec du canard, en unités du canard (tourné vers la gauche), tracé une fois pour toutes.
+/** Partie haute : arête légèrement creusée, bout large et arrondi, bord inférieur qui remonte en sourire vers la joue. */
+private val BEAK_UPPER: Path = Path().apply {
+    moveTo(-0.375f, -0.712f)
+    cubicTo(-0.45f, -0.708f, -0.52f, -0.69f, -0.585f, -0.692f)
+    cubicTo(-0.65f, -0.694f, -0.678f, -0.662f, -0.672f, -0.636f)
+    cubicTo(-0.666f, -0.612f, -0.642f, -0.603f, -0.615f, -0.605f)
+    cubicTo(-0.54f, -0.607f, -0.46f, -0.606f, -0.405f, -0.62f)
+    cubicTo(-0.385f, -0.626f, -0.37f, -0.64f, -0.36f, -0.655f)
+    // Base arrondie, comme si le bec sortait de la tête.
+    cubicTo(-0.335f, -0.67f, -0.345f, -0.705f, -0.375f, -0.712f)
+    close()
+}
+
+/** Partie basse : plus fine et un peu en retrait, bout arrondi elle aussi. */
+private val BEAK_LOWER: Path = Path().apply {
+    moveTo(-0.4f, -0.622f)
+    cubicTo(-0.47f, -0.607f, -0.55f, -0.603f, -0.6f, -0.602f)
+    cubicTo(-0.635f, -0.6f, -0.642f, -0.575f, -0.615f, -0.566f)
+    cubicTo(-0.55f, -0.552f, -0.47f, -0.56f, -0.4f, -0.585f)
+    cubicTo(-0.375f, -0.594f, -0.375f, -0.614f, -0.4f, -0.622f)
+    close()
+}
+
+/** Commissure : la fente du bec, qui remonte en petit sourire à sa base. */
+private val BEAK_MOUTH: Path = Path().apply {
+    moveTo(-0.62f, -0.605f)
+    cubicTo(-0.54f, -0.608f, -0.46f, -0.607f, -0.405f, -0.621f)
+    cubicTo(-0.385f, -0.627f, -0.37f, -0.641f, -0.36f, -0.656f)
+}
+
+/** Reflet le long de l'arête, jusqu'au bout arrondi. */
+private val BEAK_SHINE: Path = Path().apply {
+    moveTo(-0.45f, -0.698f)
+    cubicTo(-0.5f, -0.692f, -0.56f, -0.682f, -0.625f, -0.68f)
+}
+private val BEAK_UPPER_BRUSH = Brush.verticalGradient(
+    0f to PondColors.beakLight, 0.55f to PondColors.beak, 1f to PondColors.beakDark, startY = -0.712f, endY = -0.6f,
+)
+private val BEAK_LOWER_BRUSH = Brush.verticalGradient(
+    0f to PondColors.beakDark, 1f to PondColors.beak, startY = -0.622f, endY = -0.555f,
+)
+
 /**
  * Canard en plastique vectorisé (d'après le jouet de bain classique), adouci : grosse tête ronde, poitrail bombé,
  * queue relevée, aile en relief, bec orange en deux parties, œil brillant, dégradés et reflets doux.
  * Tourné vers la gauche, posé sur [anchor] (sous son ventre). [unit] : hauteur de référence ; le dessin tient dans
- * 0,91 × [unit] de haut et 1,24 × [unit] de large (bec −0,65, queue +0,59).
+ * 0,91 × [unit] de haut et 1,27 × [unit] de large (bec −0,68, queue +0,59).
  * [tilt] : inclinaison à l'écran (degrés, sens horaire) ; [squash] : étirement vertical ; [crown] : 0 à 1, couronne du tour parfait.
  * [flowers] fleurs empilées sur la tête (voir [drawFlowerHat]).
  */
@@ -690,23 +733,16 @@ private fun DrawScope.drawDuckling(
         rotate(-35f, pivot = Offset(-0.28f, -0.82f)) { drawOval(Color.White.copy(alpha = 0.55f), Offset(-0.34f, -0.85f), Size(0.13f, 0.06f)) }
         // Joue rosée.
         drawCircle(PondColors.cheek, 0.05f, Offset(-0.1f, -0.61f))
-        // Bec large et plat : partie haute (dégradé orange) et partie basse plus foncée.
-        val lower = Path().apply {
-            moveTo(-0.37f, -0.592f)
-            cubicTo(-0.47f, -0.585f, -0.57f, -0.58f, -0.61f, -0.57f)
-            cubicTo(-0.53f, -0.535f, -0.44f, -0.535f, -0.37f, -0.55f)
-            close()
-        }
-        drawPath(lower, PondColors.beakDark)
-        val upper = Path().apply {
-            moveTo(-0.36f, -0.69f)
-            cubicTo(-0.48f, -0.7f, -0.6f, -0.65f, -0.65f, -0.595f)
-            cubicTo(-0.57f, -0.578f, -0.46f, -0.585f, -0.36f, -0.59f)
-            close()
-        }
-        drawPath(upper, Brush.verticalGradient(listOf(PondColors.beakLight, PondColors.beak), startY = -0.7f, endY = -0.59f))
-        drawPath(upper, PondColors.beakDark.copy(alpha = 0.5f), style = Stroke(0.012f))
-        drawOval(Color.White.copy(alpha = 0.35f), Offset(-0.56f, -0.65f), Size(0.13f, 0.024f))
+        // Bec de canard : large et plat, bout arrondi en spatule ; la partie haute déborde un peu sur la basse.
+        drawOval(PondColors.duckEdge.copy(alpha = 0.28f), Offset(-0.41f, -0.72f), Size(0.09f, 0.16f))
+        drawPath(BEAK_LOWER, BEAK_LOWER_BRUSH)
+        drawPath(BEAK_LOWER, PondColors.beakDark.copy(alpha = 0.55f), style = Stroke(0.01f))
+        drawPath(BEAK_UPPER, BEAK_UPPER_BRUSH)
+        drawPath(BEAK_UPPER, PondColors.beakDark.copy(alpha = 0.45f), style = Stroke(0.011f))
+        // Commissure en petit sourire, narine, reflet le long de l'arête.
+        drawPath(BEAK_MOUTH, PondColors.beakDark, style = Stroke(0.014f, cap = StrokeCap.Round))
+        drawOval(PondColors.beakDark.copy(alpha = 0.7f), Offset(-0.5f, -0.69f), Size(0.034f, 0.014f))
+        drawPath(BEAK_SHINE, Color.White.copy(alpha = 0.45f), style = Stroke(0.018f, cap = StrokeCap.Round))
         // Œil noir brillant.
         drawOval(PondColors.eye, Offset(-0.285f, -0.765f), Size(0.07f, 0.09f))
         drawCircle(Color.White, 0.018f, Offset(-0.258f, -0.742f))
