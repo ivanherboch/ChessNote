@@ -311,6 +311,18 @@ class AppRobolectricTest {
         assertTrue("grille de ${cell * 8} dp sur $width dp", cell * 8 >= width - 26f)
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("nénuphar atteignable", substring = true)).onFirst().performClick(); settle(1200)
         rule.onNodeWithText("2 / 64").assertExists(); shot("9b_mare_saut")
+        // Partie en cours : « Recommencer » et « Quitter » demandent confirmation, comme dans le mode enfant.
+        rule.onNodeWithText("Recommencer").performClick(); settle(600); shot("9e_mare_confirmer")
+        rule.onNodeWithText("Recommencer la partie ?").assertExists()
+        rule.onNodeWithText("Non, on continue à jouer").performClick(); settle(600)
+        rule.onNodeWithText("2 / 64").assertExists()
+        desc("Quitter la mare").performClick(); settle(600)
+        rule.onNodeWithText("Quitter la mare ?").assertExists()
+        rule.onNodeWithText("Non, on continue à jouer").performClick(); settle(600)
+        rule.onAllNodesWithText("Quitter la mare ?").assertCountEquals(0)
+        rule.onNodeWithText("Recommencer").performClick(); settle(600)
+        rule.onNodeWithText("Oui, recommencer").performClick(); settle(800)
+        rule.onNodeWithText("1 / 64").assertExists()
         // On saute jusqu'à ne plus pouvoir : « Plouf ! ».
         var guard = 0
         while (guard++ < 64 && rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("nénuphar atteignable", substring = true)).fetchSemanticsNodes().isNotEmpty()) {
@@ -319,6 +331,7 @@ class AppRobolectricTest {
         }
         settle(2500); shot("9c_mare_plouf")
         assertTrue(rule.onAllNodesWithText("sur 64", substring = true).fetchSemanticsNodes().isNotEmpty())
+        // Partie finie : rien à perdre, on quitte sans confirmation.
         desc("Quitter la mare").performClick(); settle(1000)
         rule.onAllNodesWithText("La Mare aux 64 Nénuphars").assertCountEquals(0)
         desc("Problèmes joués").assertExists()

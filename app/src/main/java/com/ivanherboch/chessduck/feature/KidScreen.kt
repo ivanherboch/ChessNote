@@ -217,7 +217,7 @@ private enum class KidAsk { QUIT, RESIGN }
 
 /** Boîte de confirmation au style du mode enfant : « Non » rassurant en vert, « Oui, … » en corail. */
 @Composable
-private fun KidConfirm(title: String, text: String, goLabel: String, goIcon: ImageVector, onStay: () -> Unit, onGo: () -> Unit) {
+internal fun KidConfirm(title: String, text: String, goLabel: String, goIcon: ImageVector, onStay: () -> Unit, onGo: () -> Unit) {
     val c = LocalDuck.current
     BackHandler(onBack = onStay)
     Box(

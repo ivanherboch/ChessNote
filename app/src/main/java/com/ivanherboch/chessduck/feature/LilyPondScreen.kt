@@ -91,7 +91,10 @@ import com.ivanherboch.chessduck.chess.sqName
 import com.ivanherboch.chessduck.data.SettingsRepository
 import com.ivanherboch.chessduck.ui.DuckRadius
 import com.ivanherboch.chessduck.ui.Fredoka
+import com.ivanherboch.chessduck.ui.ChessDuckTheme
 import com.ivanherboch.chessduck.ui.LocalDuck
+import com.ivanherboch.chessduck.ui.icons.Logout
+import androidx.compose.ui.draw.blur
 import com.ivanherboch.chessduck.ui.LocalFeedback
 import com.ivanherboch.chessduck.ui.icons.Replay
 import kotlinx.coroutines.NonCancellable
@@ -127,10 +130,20 @@ private fun pondText(size: Int, weight: FontWeight = FontWeight.Bold, color: Col
  */
 @Composable
 internal fun LilyPondScreen(prefs: SettingsRepository, onClose: () -> Unit) {
-    val c = LocalDuck.current
+    // La mare vit dans le thème du mode enfant (couleurs claires, police Fredoka), quel que soit le thème choisi ;
+    // seule la barre d'état suit le thème de l'application (ses icônes claires en Nuit).
+    val darkBars = LocalDuck.current.dark
+    ChessDuckTheme(dark = false, kid = true) { PondContent(prefs, onClose, darkBars) }
+}
+
+/** Confirmation demandée (comme dans le mode enfant) avant de perdre une partie en cours. */
+private enum class PondAsk { RESTART, QUIT }
+
+@Composable
+private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars: Boolean) {
     val fb = LocalFeedback.current
     val scope = rememberCoroutineScope()
-    BackHandler(onBack = onClose)
+    var ask by rememberSaveable { mutableStateOf<PondAsk?>(null) }
     val storedBest by remember(prefs) { prefs.settings.map { it.lilyBest }.distinctUntilChanged() }.collectAsStateWithLifecycle(initialValue = -1)
     var game by rememberSaveable(stateSaver = LilySaver) { mutableStateOf(LilyPondState.start()) }
     // Record au lancement de la partie : « Nouveau record ! » dès qu'il est dépassé (pas dès la première partie).
@@ -172,6 +185,12 @@ internal fun LilyPondScreen(prefs: SettingsRepository, onClose: () -> Unit) {
         scope.launch { hop.snapTo(1f); sink.snapTo(1f); endFx.snapTo(0f) }
     }
 
+    // Une partie entamée et pas finie : on demande avant de la perdre (sinon, rien à perdre, on agit tout de suite).
+    val inProgress = score > 1 && !game.finished
+    val askQuit: () -> Unit = { if (inProgress) ask = PondAsk.QUIT else onClose() }
+    val askRestart: () -> Unit = { if (inProgress) ask = PondAsk.RESTART else restart() }
+    BackHandler(onBack = askQuit)
+
     val board: @Composable (Modifier) -> Unit = { m ->
         // Mare encadrée d'herbe, comme l'échiquier du mode enfant dans son cadre.
         val frame = RoundedCornerShape(DuckRadius.Kid)
@@ -184,7 +203,7 @@ internal fun LilyPondScreen(prefs: SettingsRepository, onClose: () -> Unit) {
             // Bouton rond blanc, comme la pilule « Quitter » du mode enfant.
             Box(
                 Modifier.size(48.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Color.White).border(2.dp, PondColors.bubbleEdge, CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = "Quitter la mare") { onClose() }
+                    .clickable(role = Role.Button, onClickLabel = "Quitter la mare") { askQuit() }
                     .semantics { contentDescription = "Quitter la mare" },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = PondColors.inkSoft) }
@@ -230,20 +249,21 @@ internal fun LilyPondScreen(prefs: SettingsRepository, onClose: () -> Unit) {
             )
         }
         KidButton(
-            "Recommencer", if (game.finished) KidGreen else KidBlue, ::restart, Modifier.fillMaxWidth().padding(top = 10.dp),
+            "Recommencer", if (game.finished) KidGreen else KidBlue, askRestart, Modifier.fillMaxWidth().padding(top = 10.dp),
             icon = Icons.Rounded.Replay,
         )
     }
 
     // Bandeau sous la barre d'état en thème Nuit : ses icônes claires restent visibles au-dessus du ciel.
     val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
+    Box(Modifier.fillMaxSize()) {
     BoxWithConstraints(
-        Modifier.fillMaxSize().drawWithCache {
+        Modifier.fillMaxSize().then(if (ask != null) Modifier.blur(14.dp) else Modifier).drawWithCache {
             val sky = Brush.verticalGradient(listOf(PondColors.skyTop, PondColors.skyBottom))
             onDrawBehind {
                 drawRect(sky)
                 drawClouds(size)
-                if (c.dark && statusBar > 0f) drawRect(KidBlue.first, size = Size(size.width, statusBar))
+                if (darkBars && statusBar > 0f) drawRect(KidBlue.first, size = Size(size.width, statusBar))
             }
         }.safeDrawingPadding(),
     ) {
@@ -271,6 +291,19 @@ internal fun LilyPondScreen(prefs: SettingsRepository, onClose: () -> Unit) {
                 Column(Modifier.padding(horizontal = 4.dp)) { footer() }
             }
         }
+    }
+    // Confirmations au style du mode enfant : l'écran se floute derrière la boîte.
+    when (ask) {
+        PondAsk.QUIT -> KidConfirm(
+            "Quitter la mare ?", "La partie en cours sera perdue. Votre record est gardé.",
+            "Oui, quitter", Icons.AutoMirrored.Rounded.Logout, onStay = { ask = null }, onGo = { ask = null; onClose() },
+        )
+        PondAsk.RESTART -> KidConfirm(
+            "Recommencer la partie ?", "Le canard repart d'un nouveau nénuphar : la partie en cours sera perdue.",
+            "Oui, recommencer", Icons.Rounded.Replay, onStay = { ask = null }, onGo = { ask = null; restart() },
+        )
+        null -> Unit
+    }
     }
 }
 
@@ -367,8 +400,10 @@ private fun DrawScope.drawLotus(c: Offset, r: Float, sq: Int) {
 }
 
 /**
- * Caneton dessiné à plat (même style que les nénuphars), tourné vers la gauche, posé sur [anchor] (sous son ventre).
- * [unit] : hauteur de référence ; tout le dessin tient dans 0,87 × [unit] de haut et 1,15 × [unit] de large.
+ * Canard en plastique vectorisé (d'après le jouet de bain classique), adouci : grosse tête ronde, poitrail bombé,
+ * queue relevée, aile en relief, bec orange en deux parties, œil brillant, dégradés et reflets doux.
+ * Tourné vers la gauche, posé sur [anchor] (sous son ventre). [unit] : hauteur de référence ; le dessin tient dans
+ * 0,91 × [unit] de haut et 1,24 × [unit] de large (bec −0,65, queue +0,59).
  * [floating] : 0 à 1, sa base s'enfonce dans l'eau ; [crown] : 0 à 1, couronne du tour parfait.
  */
 private fun DrawScope.drawDuckling(anchor: Offset, unit: Float, facingRight: Boolean, tilt: Float, squash: Float, floating: Float, crown: Float) {
@@ -377,38 +412,84 @@ private fun DrawScope.drawDuckling(anchor: Offset, unit: Float, facingRight: Boo
         rotate(tilt, pivot = Offset.Zero)
         scale(if (facingRight) -unit else unit, unit * squash, pivot = Offset.Zero)
     }) {
-        val edge = Stroke(0.028f)
-        // Queue relevée.
-        val tail = Path().apply { moveTo(0.34f, -0.34f); lineTo(0.58f, -0.58f); lineTo(0.46f, -0.2f); close() }
-        drawPath(tail, PondColors.duckMid)
-        drawPath(tail, PondColors.duckEdge, style = edge)
-        // Corps dodu.
-        val body = Brush.radialGradient(listOf(PondColors.duckLight, PondColors.duckMid), center = Offset(-0.02f, -0.36f), radius = 0.55f)
-        drawOval(body, Offset(-0.36f, -0.5f), Size(0.84f, 0.5f))
-        drawOval(PondColors.duckEdge, Offset(-0.36f, -0.5f), Size(0.84f, 0.5f), style = edge)
-        // Aile.
-        rotate(-12f, pivot = Offset(0.14f, -0.3f)) {
-            drawOval(PondColors.duckWing, Offset(-0.06f, -0.4f), Size(0.42f, 0.22f))
-            drawOval(PondColors.duckEdge, Offset(-0.06f, -0.4f), Size(0.42f, 0.22f), style = edge)
+        val soft = Stroke(0.02f)
+        // Corps dodu : poitrail rond à l'avant, fond plat, dos qui remonte en petite queue arrondie.
+        val body = Path().apply {
+            moveTo(-0.45f, -0.3f)
+            cubicTo(-0.5f, -0.1f, -0.36f, 0f, -0.14f, 0f)
+            lineTo(0.24f, 0f)
+            cubicTo(0.44f, 0f, 0.56f, -0.14f, 0.58f, -0.4f)
+            cubicTo(0.59f, -0.5f, 0.54f, -0.56f, 0.5f, -0.58f)
+            cubicTo(0.46f, -0.5f, 0.36f, -0.47f, 0.22f, -0.47f)
+            cubicTo(0.06f, -0.47f, -0.04f, -0.49f, -0.12f, -0.5f)
+            cubicTo(-0.32f, -0.52f, -0.44f, -0.44f, -0.45f, -0.3f)
+            close()
         }
+        drawPath(
+            body,
+            Brush.radialGradient(
+                0f to PondColors.duckLight, 0.42f to PondColors.duckMid, 1f to PondColors.duckDeep,
+                center = Offset(-0.2f, -0.36f), radius = 0.8f,
+            ),
+        )
+        drawPath(body, PondColors.duckEdge.copy(alpha = 0.5f), style = soft)
+        // Ombre douce du cou, sous la tête.
+        drawOval(PondColors.duckEdge.copy(alpha = 0.22f), Offset(-0.38f, -0.54f), Size(0.4f, 0.1f))
+        // Aile en relief le long du flanc, un peu plus soutenue que le corps, relevée vers l'arrière.
+        val wing = Path().apply {
+            moveTo(-0.02f, -0.26f)
+            cubicTo(0.08f, -0.38f, 0.32f, -0.38f, 0.44f, -0.33f)
+            cubicTo(0.4f, -0.2f, 0.22f, -0.14f, 0.06f, -0.15f)
+            cubicTo(-0.02f, -0.16f, -0.05f, -0.21f, -0.02f, -0.26f)
+            close()
+        }
+        drawPath(wing, Brush.verticalGradient(listOf(PondColors.duckMid, PondColors.duckDeep), startY = -0.38f, endY = -0.14f))
+        drawPath(wing, PondColors.duckEdge.copy(alpha = 0.4f), style = soft)
+        drawOval(Color.White.copy(alpha = 0.28f), Offset(0.06f, -0.345f), Size(0.22f, 0.035f))
+        // Reflet sur le poitrail.
+        drawOval(Color.White.copy(alpha = 0.38f), Offset(-0.41f, -0.36f), Size(0.12f, 0.05f))
         // Tête ronde.
-        val head = Brush.radialGradient(listOf(PondColors.duckLight, PondColors.duckMid), center = Offset(-0.26f, -0.74f), radius = 0.26f)
-        drawCircle(head, 0.21f, Offset(-0.2f, -0.66f))
-        drawCircle(PondColors.duckEdge, 0.21f, Offset(-0.2f, -0.66f), style = edge)
-        // Joue rose, bec orange, œil brillant.
-        drawCircle(PondColors.cheek, 0.042f, Offset(-0.1f, -0.6f))
-        drawOval(PondColors.beakDark, Offset(-0.52f, -0.6f), Size(0.24f, 0.09f))
-        drawOval(PondColors.beak, Offset(-0.58f, -0.66f), Size(0.3f, 0.12f))
-        drawCircle(PondColors.eye, 0.045f, Offset(-0.25f, -0.71f))
-        drawCircle(Color.White, 0.016f, Offset(-0.237f, -0.727f))
+        val headC = Offset(-0.18f, -0.66f)
+        drawCircle(
+            Brush.radialGradient(
+                0f to PondColors.duckLight, 0.5f to PondColors.duckMid, 1f to PondColors.duckDeep,
+                center = Offset(-0.27f, -0.77f), radius = 0.36f,
+            ),
+            0.25f, headC,
+        )
+        drawCircle(PondColors.duckEdge.copy(alpha = 0.5f), 0.25f, headC, style = soft)
+        rotate(-35f, pivot = Offset(-0.28f, -0.82f)) { drawOval(Color.White.copy(alpha = 0.55f), Offset(-0.34f, -0.85f), Size(0.13f, 0.06f)) }
+        // Joue rosée.
+        drawCircle(PondColors.cheek, 0.05f, Offset(-0.1f, -0.61f))
+        // Bec large et plat : partie haute (dégradé orange) et partie basse plus foncée.
+        val lower = Path().apply {
+            moveTo(-0.37f, -0.592f)
+            cubicTo(-0.47f, -0.585f, -0.57f, -0.58f, -0.61f, -0.57f)
+            cubicTo(-0.53f, -0.535f, -0.44f, -0.535f, -0.37f, -0.55f)
+            close()
+        }
+        drawPath(lower, PondColors.beakDark)
+        val upper = Path().apply {
+            moveTo(-0.36f, -0.69f)
+            cubicTo(-0.48f, -0.7f, -0.6f, -0.65f, -0.65f, -0.595f)
+            cubicTo(-0.57f, -0.578f, -0.46f, -0.585f, -0.36f, -0.59f)
+            close()
+        }
+        drawPath(upper, Brush.verticalGradient(listOf(PondColors.beakLight, PondColors.beak), startY = -0.7f, endY = -0.59f))
+        drawPath(upper, PondColors.beakDark.copy(alpha = 0.5f), style = Stroke(0.012f))
+        drawOval(Color.White.copy(alpha = 0.35f), Offset(-0.56f, -0.65f), Size(0.13f, 0.024f))
+        // Œil noir brillant.
+        drawOval(PondColors.eye, Offset(-0.285f, -0.765f), Size(0.07f, 0.09f))
+        drawCircle(Color.White, 0.018f, Offset(-0.258f, -0.742f))
+        drawCircle(Color.White.copy(alpha = 0.7f), 0.008f, Offset(-0.272f, -0.7f))
         if (floating > 0f) {
-            // Dans l'eau : la base du caneton disparaît sous une vaguelette.
+            // Dans l'eau : la base du canard disparaît sous une vaguelette.
             drawOval(PondColors.waterLight.copy(alpha = 0.92f * floating), Offset(-0.66f, -0.16f), Size(1.32f, 0.3f))
             drawOval(PondColors.ripple.copy(alpha = 0.5f * floating), Offset(-0.5f, -0.15f), Size(1.0f, 0.06f))
         }
         if (crown > 0f) {
             val cw = 0.34f
-            val top = Offset(-0.2f, -0.86f)
+            val top = Offset(-0.18f, -0.9f)
             val path = Path().apply {
                 moveTo(top.x - cw / 2, top.y)
                 lineTo(top.x - cw / 2, top.y - cw * 0.5f); lineTo(top.x - cw / 4, top.y - cw * 0.22f)
@@ -416,7 +497,7 @@ private fun DrawScope.drawDuckling(anchor: Offset, unit: Float, facingRight: Boo
                 lineTo(top.x + cw / 2, top.y - cw * 0.5f); lineTo(top.x + cw / 2, top.y); close()
             }
             drawPath(path, PondColors.gold, alpha = crown)
-            drawPath(path, PondColors.duckEdge, alpha = crown, style = edge)
+            drawPath(path, PondColors.duckEdge, alpha = crown, style = Stroke(0.02f))
         }
     }
 }
@@ -533,11 +614,11 @@ private fun PondBoard(
                     PondColors.shadow.copy(alpha = 0.4f * (1f - 0.5f * liftRatio)),
                     pos + Offset(-cell * 0.26f * (1f - 0.35f * liftRatio), cell * 0.14f), Size(cell * 0.52f * (1f - 0.35f * liftRatio), cell * 0.14f),
                 )
-                val unit = cell * 0.8f
+                val unit = cell * 0.74f
                 val bobY = (bob.value - 0.5f) * cell * 0.035f
                 val w = if (plouf) min(1f, e * 2f) else 0f
                 val squash = if (t > 0.85f) 1f - 0.12f * sin(PI * (t - 0.85f) / 0.15f).toFloat() else 1f
-                val anchor = Offset(pos.x, pos.y + cell * 0.22f - lift + bobY + cell * 0.12f * w)
+                val anchor = Offset(pos.x, pos.y + cell * 0.21f - lift + bobY + cell * 0.12f * w)
                 drawDuckling(anchor, unit, g.facingRight, -12f * w, squash, w, if (g.wonAll) min(1f, e * 3f) else 0f)
                 if (plouf) {
                     // Il flotte, l'air penaud : des ronds autour, et la gerbe du « Plouf ! ».
