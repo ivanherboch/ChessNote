@@ -12,9 +12,16 @@ import kotlin.random.Random
  *
  * Cases numérotées comme l'échiquier : [sq] = rangée × 8 + colonne (a1 = 0, h8 = 63).
  * [sunkMask] : bit [sq] à 1 pour un nénuphar coulé. [lastFrom] : nénuphar quitté au dernier saut (il coule à l'écran).
+ * [flowerMask] : les nénuphars à fleur ; en s'y posant, le canard cueille la fleur et la met sur son chapeau.
  */
 @Immutable
-data class LilyPondState(val duckSq: Int, val sunkMask: Long = 0L, val lastFrom: Int = -1, val facingRight: Boolean = true) {
+data class LilyPondState(
+    val duckSq: Int,
+    val sunkMask: Long = 0L,
+    val lastFrom: Int = -1,
+    val facingRight: Boolean = true,
+    val flowerMask: Long = DEFAULT_FLOWERS,
+) {
     /** Nénuphars visités, celui du départ compris (1 à 64). */
     val visitedCount: Int get() = java.lang.Long.bitCount(sunkMask) + 1
 
@@ -29,11 +36,17 @@ data class LilyPondState(val duckSq: Int, val sunkMask: Long = 0L, val lastFrom:
 
     fun isSunk(sq: Int): Boolean = ((sunkMask ushr sq) and 1L) == 1L
 
+    /** Le nénuphar [sq] porte une fleur (ou en portait une, si le canard l'a déjà cueillie). */
+    fun hasFlower(sq: Int): Boolean = ((flowerMask ushr sq) and 1L) == 1L
+
+    /** Fleurs sur le chapeau du canard : les nénuphars à fleur où il s'est posé (le départ n'en porte jamais). */
+    val flowers: Int get() = java.lang.Long.bitCount((sunkMask or (1L shl duckSq)) and flowerMask)
+
     /** Saut vers [to] : le nénuphar quitté coule, le canard se tourne dans le sens du saut. Saut impossible : inchangé. */
     fun jumpTo(to: Int): LilyPondState {
         if (to !in legalJumps) return this
         val dx = fileOf(to) - fileOf(duckSq)
-        return LilyPondState(to, sunkMask or (1L shl duckSq), duckSq, if (dx == 0) facingRight else dx > 0)
+        return copy(duckSq = to, sunkMask = sunkMask or (1L shl duckSq), lastFrom = duckSq, facingRight = if (dx == 0) facingRight else dx > 0)
     }
 
     companion object {
@@ -50,8 +63,22 @@ data class LilyPondState(val duckSq: Int, val sunkMask: Long = 0L, val lastFrom:
             }
         }
 
-        /** Nouvelle partie : le canard part d'un nénuphar au hasard. */
-        fun start(random: Random = Random.Default) = LilyPondState(random.nextInt(64))
+        /** Nombre de nénuphars à fleur dans la mare. */
+        const val FLOWER_COUNT = 5
+
+        /** Fleurs d'une partie restaurée d'une version qui ne les tirait pas au sort (b2, e3, h4, c6, f7). */
+        const val DEFAULT_FLOWERS = (1L shl 9) or (1L shl 20) or (1L shl 31) or (1L shl 42) or (1L shl 53)
+
+        /** Nouvelle partie : le canard part d'un nénuphar au hasard ; [FLOWER_COUNT] fleurs ailleurs, au hasard aussi. */
+        fun start(random: Random = Random.Default): LilyPondState {
+            val duck = random.nextInt(64)
+            var flowers = 0L
+            while (java.lang.Long.bitCount(flowers) < FLOWER_COUNT) {
+                val sq = random.nextInt(64)
+                if (sq != duck) flowers = flowers or (1L shl sq)
+            }
+            return LilyPondState(duck, flowerMask = flowers)
+        }
 
         /** Rang ludique d'une partie finie selon le nombre de nénuphars visités. */
         fun rank(visited: Int): String = when {
@@ -62,10 +89,14 @@ data class LilyPondState(val duckSq: Int, val sunkMask: Long = 0L, val lastFrom:
             else -> "Barbotage joyeux"
         }
 
-        /** Message de fin de partie. */
+        /** Message de fin de partie (le chapeau à fleurs compris). */
         fun verdict(s: LilyPondState): String =
-            if (s.wonAll) "Les 64 nénuphars ! ${rank(64)}"
-            else "Plouf ! Plus aucun nénuphar à portée d'ailes… ${s.visitedCount} sur 64 : ${rank(s.visitedCount)}."
+            if (s.wonAll) "Les 64 nénuphars ! ${rank(64)} Les ${s.flowers} fleurs du chapeau deviennent une couronne."
+            else "Plouf ! Plus aucun nénuphar à portée d'ailes… ${s.visitedCount} sur 64 : ${rank(s.visitedCount)}." + when (s.flowers) {
+                0 -> ""
+                1 -> " Chapeau : 1 fleur !"
+                else -> " Chapeau : ${s.flowers} fleurs !"
+            }
     }
 }
 
@@ -84,8 +115,15 @@ object PondColors {
     /** Halo des nénuphars atteignables : doré clair, nettement visible sur l'eau (≥ 3:1, ContrastTest). */
     val halo = Color(0xFFFFE08A)
     val ripple = Color(0xCCE6FFFF)
+    // Fleurs de nénuphar : pétales blancs au cœur, rose de plus en plus vif vers la pointe, cœur doré.
     val lotusPink = Color(0xFFF7A8C4)
     val lotusWhite = Color(0xFFFFF7FB)
+    val lotusLight = Color(0xFFFFD6E5)
+    val lotusDeep = Color(0xFFEC5E98)
+    val lotusEdge = Color(0x8CC23A78)
+    val lotusHeart = Color(0xFFFFE27A)
+    val lotusHeartDeep = Color(0xFFF5A623)
+    val lotusStamen = Color(0xFFD98E04)
     val gold = Color(0xFFFFC83D)
     // « Plouf ! » : gerbe d'eau, gouttes de sueur, et le mot dans sa bulle (bleu du mode enfant, ≥ 4,5:1 sur blanc).
     val spray = Color(0xFFBDEFF5)

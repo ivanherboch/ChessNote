@@ -301,6 +301,9 @@ class AppRobolectricTest {
         repeat(5) { duck.performTouchInput { click() }; rule.mainClock.advanceTimeBy(200) }
         settle(1500); shot("9a_mare")
         rule.onNodeWithText("1 / 64").assertIsDisplayed()
+        // Cinq nénuphars à fleur, annoncés par TalkBack ; le chapeau est vide au départ.
+        assertEquals(5, rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("avec une fleur", substring = true)).fetchSemanticsNodes().size)
+        rule.onAllNodesWithContentDescription("sur la tête", substring = true).assertCountEquals(0)
         rule.onNodeWithText("Record", substring = true).assertIsDisplayed()
         // Les onglets sont cachés sous la mare (ni visibles ni annoncés).
         rule.onAllNodesWithContentDescription("Problèmes joués", substring = true).assertCountEquals(0)

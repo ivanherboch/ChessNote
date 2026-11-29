@@ -26,11 +26,12 @@ class Feedback(context: Context) : Closeable {
     private var sinkId = 0
     private var splashId = 0
     private var winId = 0
+    private var flowerId = 0
     private val main = Handler(Looper.getMainLooper())
 
     /**
      * SoundPool natif, recréé (et les sons rechargés) s'il a été libéré par [close]. Cinq flux : le saut et la feuille
-     * qui coule se chevauchent sans se couper. Les sons, minuscules (moins de 60 Ko), sont décodés hors du fil principal.
+     * qui coule se chevauchent sans se couper. Les sons, minuscules (moins de 100 Ko), sont décodés hors du fil principal.
      */
     @Synchronized
     private fun pool(): SoundPool = pool ?: SoundPool.Builder().setMaxStreams(5).setAudioAttributes(
@@ -44,6 +45,7 @@ class Feedback(context: Context) : Closeable {
         sinkId = p.load(appContext, R.raw.lily_sink, 1)
         splashId = p.load(appContext, R.raw.pond_splash, 1)
         winId = p.load(appContext, R.raw.pond_win, 1)
+        flowerId = p.load(appContext, R.raw.pond_flower, 1)
     }
 
     private fun play(id: Int, volume: Float, rate: Float = 1f) {
@@ -109,6 +111,12 @@ class Feedback(context: Context) : Closeable {
     fun pondSplash() {
         play(splashId, 0.7f)
         buzz(VibrationEffect.createWaveform(longArrayOf(0, 30, 40, 18, 30, 10), intArrayOf(0, 140, 0, 80, 0, 40), -1))
+    }
+
+    /** Fleur cueillie pour le chapeau : « pop », puis deux notes de clochette quand elle s'y pose. */
+    fun pondFlower() {
+        play(flowerId, 0.6f)
+        buzz(VibrationEffect.createOneShot(12, 70))
     }
 
     /** Nouveau record ou tour parfait : petit arpège joyeux. */

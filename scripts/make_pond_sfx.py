@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Synthétise les petits bruitages de la mare (res/raw/*.wav), de façon déterministe et sans dépendance.
 
-PCM 16 bits mono à 22 050 Hz (largement suffisant pour ces sons courts : le total reste sous 60 Ko). Chaque son a une
+PCM 16 bits mono à 22 050 Hz (largement suffisant pour ces sons courts : le total reste sous 100 Ko). Chaque son a une
 attaque et une fin en fondu (aucun clic) et est normalisé sous 0 dBFS (aucune saturation).
 À lancer depuis la racine du dépôt : python3 scripts/make_pond_sfx.py
 """
@@ -145,8 +145,29 @@ def win():
     write('pond_win.wav', fades(out, 2, 30), peak=0.78)
 
 
+def flower():
+    """Fleur cueillie : « pop » rond (la tige qui cède), puis deux notes de clochette quand elle se pose sur le chapeau."""
+    n = int(RATE * 0.5)
+    out = [0.0] * n
+    ph = 0.0
+    for i in range(int(RATE * 0.06)):
+        t = i / RATE
+        f = 1100 * math.exp(-t * 40) + 260
+        ph += TAU * f / RATE
+        out[i] += math.sin(ph) * math.exp(-t * 55) * min(1.0, i / 25)
+    for k, (f, at) in enumerate([(1318.5, 0.3), (1975.5, 0.37)]):
+        start = int(RATE * at)
+        for i in range(n - start):
+            t = i / RATE
+            env = math.exp(-t * 14) * min(1.0, i / 40) * (0.55 if k == 0 else 0.45)
+            out[start + i] += env * (math.sin(TAU * f * t) + 0.25 * math.sin(TAU * 2.01 * f * t))
+    write('pond_flower.wav', fades(out, 2, 30), peak=0.75)
+
+
+SOUNDS = ['duck_quack.wav', 'lily_hop.wav', 'lily_sink.wav', 'pond_splash.wav', 'pond_win.wav', 'pond_flower.wav']
+
 if __name__ == '__main__':
-    quack(); hop(); sink(); splash(); win()
+    quack(); hop(); sink(); splash(); win(); flower()
     import os
-    total = sum(os.path.getsize(OUT + f) for f in ['duck_quack.wav', 'lily_hop.wav', 'lily_sink.wav', 'pond_splash.wav', 'pond_win.wav'])
-    print(f'5 bruitages écrits dans {OUT} : {total / 1024:.1f} Ko au total')
+    total = sum(os.path.getsize(OUT + f) for f in SOUNDS)
+    print(f'{len(SOUNDS)} bruitages écrits dans {OUT} : {total / 1024:.1f} Ko au total')

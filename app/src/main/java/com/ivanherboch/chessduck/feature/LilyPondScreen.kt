@@ -116,6 +116,7 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Durées des animations (ms) : saut du canard, feuille qui coule, « Plouf ! » final. */
 private const val HOP_MS = 380
@@ -125,9 +126,13 @@ private const val PLOUF_MS = 2400
 /** Instant du plongeon dans la chronologie du « Plouf ! » (0 à 1) : gerbe, mot et bruitage partent ensemble. */
 private const val PLOUF_IMPACT = 0.3f
 
+/** Cueillette d'une fleur (ms), et instant (0 à 1) où elle se pose sur le chapeau. */
+private const val PICK_MS = 700
+private const val PICK_LAND = 0.72f
+
 private val LilySaver = listSaver<LilyPondState, Long>(
-    save = { listOf(it.duckSq.toLong(), it.sunkMask, it.lastFrom.toLong(), if (it.facingRight) 1L else 0L) },
-    restore = { LilyPondState(it[0].toInt(), it[1], it[2].toInt(), it[3] == 1L) },
+    save = { listOf(it.duckSq.toLong(), it.sunkMask, it.lastFrom.toLong(), if (it.facingRight) 1L else 0L, it.flowerMask) },
+    restore = { LilyPondState(it[0].toInt(), it[1], it[2].toInt(), it[3] == 1L, it.getOrElse(4) { LilyPondState.DEFAULT_FLOWERS }) },
 )
 
 /** Textes en Fredoka, comme le mode enfant ; [z] agrandit tout sur tablette. */
@@ -167,6 +172,7 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
     val hop = remember { Animatable(1f) }
     val sink = remember { Animatable(1f) }
     val endFx = remember { Animatable(if (game.finished) 1f else 0f) }
+    val pick = remember { Animatable(1f) }
     val waves = rememberInfiniteTransition(label = "mare")
     val pulse = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "halo")
     val bob = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flotte")
@@ -186,9 +192,18 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
         scope.launch { hop.snapTo(0f); hop.animateTo(1f, tween(HOP_MS, easing = FastOutSlowInEasing)) }
         scope.launch { sink.snapTo(0f); sink.animateTo(1f, tween(SINK_MS, easing = LinearEasing)) }
         if (crossed && !next.finished) fb?.pondRecord()
+        // Nénuphar à fleur : à l'atterrissage, le canard la cueille et elle s'envole sur son chapeau.
+        val picked = next.hasFlower(next.duckSq)
+        if (picked) scope.launch {
+            pick.snapTo(0f)
+            delay((HOP_MS * 0.85f).toLong())
+            fb?.pondFlower()
+            pick.animateTo(1f, tween(PICK_MS, easing = LinearEasing))
+        }
         if (next.finished) scope.launch {
             endFx.snapTo(0f)
-            delay(HOP_MS.toLong())
+            // La fin attend que la dernière fleur soit sur le chapeau.
+            delay(HOP_MS.toLong() + if (picked) PICK_MS.toLong() else 0L)
             if (next.wonAll) {
                 fb?.pondRecord()
                 endFx.animateTo(1f, tween(2600, easing = LinearOutSlowInEasing))
@@ -205,7 +220,7 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
     fun restart() {
         game = LilyPondState.start()
         bestAtStart = max(storedBest, 0)
-        scope.launch { hop.snapTo(1f); sink.snapTo(1f); endFx.snapTo(0f) }
+        scope.launch { hop.snapTo(1f); sink.snapTo(1f); endFx.snapTo(0f); pick.snapTo(1f) }
     }
 
     // Une partie entamée et pas finie : on demande avant de la perdre (sinon, rien à perdre, on agit tout de suite).
@@ -218,7 +233,7 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
         // Mare encadrée d'herbe, comme l'échiquier du mode enfant dans son cadre.
         val frame = RoundedCornerShape(DuckRadius.Kid)
         Box(m.shadow(8.dp, frame).clip(frame).background(PondColors.grass).border(3.dp, PondColors.grassDark, frame).padding(6.dp)) {
-            PondBoard(game, hop, sink, endFx, pulse, bob, flow, ::jump, Modifier.fillMaxSize().clip(RoundedCornerShape(DuckRadius.Kid - 6.dp)))
+            PondBoard(game, hop, sink, endFx, pick, pulse, bob, flow, ::jump, Modifier.fillMaxSize().clip(RoundedCornerShape(DuckRadius.Kid - 6.dp)))
         }
     }
     val header: @Composable (Float) -> Unit = { z ->
@@ -264,7 +279,9 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
                 when {
                     game.wonAll -> "👑 " + LilyPondState.verdict(game)
                     game.finished -> "💦 " + LilyPondState.verdict(game)
-                    score == 1 -> "Sautez en L, comme le cavalier : touchez un nénuphar qui brille. Chaque nénuphar quitté coule !"
+                    score == 1 -> "Sautez en L, comme le cavalier, sur un nénuphar qui brille. Chaque nénuphar quitté coule ; cueillez les fleurs au passage !"
+                    game.hasFlower(game.duckSq) ->
+                        if (game.flowers == 1) "🌸 Une jolie fleur pour votre chapeau !" else "🌸 Encore une fleur : ${game.flowers} sur le chapeau !"
                     newRecord -> "Nouveau record ! Continuez, la mare est encore grande."
                     else -> "Choisissez bien : un nénuphar quitté coule pour de bon."
                 },
@@ -386,8 +403,6 @@ private fun leafCenter(sq: Int, cell: Float) = cellCenter(sq, cell) + Offset((no
 private fun leafRadius(sq: Int, cell: Float) = cell * (0.40f + 0.04f * noise(sq, 3))
 private fun slitAngle(sq: Int) = noise(sq, 5) * 360f
 
-/** Quelques nénuphars portent une petite fleur de lotus. */
-private fun hasLotus(sq: Int) = (sq * 7 + 3) % 11 == 0
 
 /** Feuille ronde fendue jusqu'au centre par une fente fine (comme un vrai nénuphar, pas une part de fromage). */
 private fun leafPath(c: Offset, r: Float, angle: Float): Path = Path().apply {
@@ -417,15 +432,150 @@ private fun DrawScope.drawLeaf(sq: Int, c: Offset, r: Float, alpha: Float = 1f, 
     rotate(-30f, pivot = c) { drawOval(Color.White.copy(alpha = 0.16f * alpha), c + Offset(-r * 0.6f, -r * 0.62f), Size(r * 0.75f, r * 0.32f)) }
 }
 
-private fun DrawScope.drawLotus(c: Offset, r: Float, sq: Int) {
-    val p = c + Offset(r * 0.42f, -r * 0.34f)
-    val petal = Size(r * 0.2f, r * 0.4f)
-    for (k in 0 until 6) {
-        rotate(k * 60f + sq * 11f, pivot = p) {
-            drawOval(if (k % 2 == 0) PondColors.lotusPink else PondColors.lotusWhite, p - Offset(petal.width / 2, petal.height), petal)
+/** Pétale pointu tourné vers le haut depuis l'origine, en unités de fleur : longueur [length], demi-largeur [half]. */
+private fun petalPath(length: Float, half: Float): Path = Path().apply {
+    moveTo(0f, -0.05f)
+    cubicTo(-half, -0.05f - 0.25f * length, -half * 0.8f, -0.78f * length, 0f, -length)
+    cubicTo(half * 0.8f, -0.78f * length, half, -0.05f - 0.25f * length, 0f, -0.05f)
+    close()
+}
+
+// Formes et dégradés des fleurs, en unités de fleur (mis à l'échelle au dessin) : créés une fois pour toutes.
+private val PETAL_OUTER = petalPath(1f, 0.34f)
+private val PETAL_MID = petalPath(0.78f, 0.28f)
+private val PETAL_INNER = petalPath(0.52f, 0.22f)
+private val PETAL_SIDE = petalPath(1f, 0.36f)
+private val LOTUS_BRUSH = Brush.radialGradient(
+    0f to Color.White, 0.38f to PondColors.lotusLight, 1f to PondColors.lotusDeep, center = Offset.Zero, radius = 1f,
+)
+private val LOTUS_INNER_BRUSH = Brush.radialGradient(0f to Color.White, 1f to PondColors.lotusLight, center = Offset.Zero, radius = 0.55f)
+private val LOTUS_HEART_BRUSH = Brush.radialGradient(
+    0f to PondColors.lotusHeart, 1f to PondColors.lotusHeartDeep, center = Offset(-0.05f, -0.05f), radius = 0.24f,
+)
+private val LOTUS_SIDE_BRUSH = Brush.verticalGradient(
+    0f to Color.White, 0.45f to PondColors.lotusLight, 1f to PondColors.lotusDeep, startY = 0f, endY = -1f,
+)
+
+/**
+ * Fleur de nénuphar vue de dessus, centrée sur [c], de rayon [radius] : trois couronnes de pétales pointus (blancs au
+ * cœur, rose vif à la pointe, nervure claire), un cœur doré piqué d'étamines, une ombre douce. [turn] : orientation.
+ */
+private fun DrawScope.drawLotusTop(c: Offset, radius: Float, turn: Float, alpha: Float = 1f) {
+    withTransform({
+        translate(c.x, c.y)
+        scale(radius, radius, pivot = Offset.Zero)
+    }) {
+        drawCircle(Color.Black, 0.9f, Offset(0.1f, 0.14f), alpha = 0.16f * alpha)
+        rotate(turn, pivot = Offset.Zero) {
+            for (k in 0 until 8) rotate(k * 45f, pivot = Offset.Zero) {
+                drawPath(PETAL_OUTER, LOTUS_BRUSH, alpha = alpha)
+                drawPath(PETAL_OUTER, PondColors.lotusEdge, alpha = alpha, style = Stroke(0.035f))
+                drawLine(Color.White, Offset(0f, -0.22f), Offset(0f, -0.8f), strokeWidth = 0.03f, alpha = 0.45f * alpha)
+            }
+            for (k in 0 until 8) rotate(k * 45f + 22.5f, pivot = Offset.Zero) {
+                drawPath(PETAL_MID, LOTUS_BRUSH, alpha = alpha)
+                drawPath(PETAL_MID, PondColors.lotusEdge, alpha = alpha, style = Stroke(0.03f))
+            }
+            for (k in 0 until 5) rotate(k * 72f + 12f, pivot = Offset.Zero) {
+                drawPath(PETAL_INNER, LOTUS_INNER_BRUSH, alpha = alpha)
+                drawPath(PETAL_INNER, PondColors.lotusEdge, alpha = 0.6f * alpha, style = Stroke(0.025f))
+            }
         }
+        drawCircle(LOTUS_HEART_BRUSH, 0.2f, Offset.Zero, alpha = alpha)
+        for (k in 0 until 10) {
+            val a = (k * 36f + turn) * PI.toFloat() / 180f
+            drawCircle(PondColors.lotusStamen, 0.032f, Offset(cos(a) * 0.14f, sin(a) * 0.14f), alpha = alpha)
+        }
+        drawCircle(Color.White, 0.05f, Offset(-0.06f, -0.07f), alpha = 0.7f * alpha)
     }
-    drawCircle(PondColors.gold, r * 0.08f, p)
+}
+
+/** Centre de la fleur d'un nénuphar (un peu décentrée, comme posée par la nature). */
+private fun lotusCenter(c: Offset, r: Float) = c + Offset(r * 0.08f, -r * 0.06f)
+
+/** Fleur sur le nénuphar [sq] (feuille de centre [c] et de rayon [r]) : plus de la moitié de la feuille, bien visible. */
+private fun DrawScope.drawLotus(c: Offset, r: Float, sq: Int, scale: Float = 1f, alpha: Float = 1f) =
+    drawLotusTop(lotusCenter(c, r), r * 0.6f * scale, noise(sq, 8) * 45f, alpha)
+
+/**
+ * Fleur vue de profil (celles du chapeau), posée sur [base], haute de [height] : collerette verte, pétales en éventail
+ * (blancs à la base, rose vif à la pointe), cœur doré entre les pétales. [angle] : inclinaison ; [squashY] : écrasement.
+ */
+private fun DrawScope.drawLotusSide(base: Offset, height: Float, angle: Float = 0f, squashY: Float = 1f, alpha: Float = 1f) {
+    withTransform({
+        translate(base.x, base.y)
+        rotate(angle, pivot = Offset.Zero)
+        scale(height, height * squashY, pivot = Offset.Zero)
+    }) {
+        fun petal(a: Float, l: Float) = withTransform({
+            rotate(a, pivot = Offset.Zero)
+            scale(l, l, pivot = Offset.Zero)
+        }) {
+            drawPath(PETAL_SIDE, LOTUS_SIDE_BRUSH, alpha = alpha)
+            drawPath(PETAL_SIDE, PondColors.lotusEdge, alpha = alpha, style = Stroke(0.045f))
+        }
+        petal(-72f, 0.62f); petal(72f, 0.62f); petal(-46f, 0.84f); petal(46f, 0.84f)
+        drawCircle(PondColors.lotusHeartDeep, 0.17f, Offset(0f, -0.4f), alpha = alpha)
+        drawCircle(PondColors.lotusHeart, 0.11f, Offset(-0.03f, -0.44f), alpha = alpha)
+        petal(-20f, 0.88f); petal(20f, 0.88f); petal(0f, 1f)
+        // Petite collerette verte sous la fleur.
+        drawOval(PondColors.leafDark, Offset(-0.3f, -0.07f), Size(0.6f, 0.13f), alpha = alpha)
+    }
+}
+
+/** Petite étincelle à quatre branches incurvées, centrée sur [c]. */
+private fun sparklePath(c: Offset, r: Float): Path = Path().apply {
+    moveTo(c.x, c.y - r)
+    quadraticTo(c.x, c.y, c.x + r, c.y)
+    quadraticTo(c.x, c.y, c.x, c.y + r)
+    quadraticTo(c.x, c.y, c.x - r, c.y)
+    quadraticTo(c.x, c.y, c.x, c.y - r)
+    close()
+}
+
+// Chapeau à fleurs, en unités du canard (tourné vers la gauche) : base sur le haut de la tête, taille et pas des fleurs.
+private const val HAT_X = -0.18f
+private const val HAT_Y = -0.86f
+private const val HAT_FLOWER = 0.42f
+private const val HAT_STEP = 0.24f
+
+/**
+ * Pile de [n] fleurs sur la tête : chacune penche un peu plus que celle du dessous ([sway] degrés par fleur), si bien
+ * que la tour se courbe et se dandine. La plus haute s'écrase en se posant ([bounce]). Tour parfait ([wreath] : 0 à 1) :
+ * les fleurs quittent la pile pour se ranger en couronne autour de la tête.
+ */
+private fun DrawScope.drawFlowerHat(n: Int, sway: Float, bounce: Float, wreath: Float) {
+    var p = Offset(HAT_X, HAT_Y)
+    var angle = sway * 0.5f
+    for (i in 0 until n) {
+        val dx = (i - (n - 1) / 2f) * 0.09f
+        val ring = Offset(HAT_X + dx, -0.62f - sqrt(max(0f, 0.25f * 0.25f - dx * dx)))
+        val at = p + (ring - p) * wreath
+        val squash = if (i == n - 1) 1f - 0.35f * sin(PI.toFloat() * bounce) else 1f
+        drawLotusSide(at, HAT_FLOWER * (1f - 0.4f * wreath), angle * (1f - wreath), squash)
+        p += turn(Offset(if (i % 2 == 0) 0.025f else -0.025f, -HAT_STEP), angle)
+        angle += sway
+    }
+}
+
+/**
+ * Fleur cueillie ([p] : 0 à 1 sur [PICK_MS]) : elle s'élève du nénuphar ([from]) en tournoyant, vole en cloche jusqu'au
+ * sommet du chapeau ([to]) en rapetissant, puis s'y pose dans une gerbe d'étincelles.
+ */
+private fun DrawScope.drawPick(p: Float, from: Offset, to: Offset, startH: Float, endH: Float, cell: Float) {
+    if (p >= 0.1f && p < PICK_LAND) {
+        val k = span(p, 0.1f, PICK_LAND)
+        val ke = k * k * (3f - 2f * k)
+        val pos = from + (to - from) * ke + Offset(0f, -sin(PI.toFloat() * k) * cell * 0.9f)
+        drawLotusSide(pos, startH + (endH - startH) * ke, 360f * ke, alpha = span(p, 0.1f, 0.2f))
+    }
+    val b = span(p, PICK_LAND, 1f)
+    if (b > 0f && b < 1f) for (j in 0 until 6) {
+        val a = (j * 60f + 30f) * PI.toFloat() / 180f
+        val d = cell * (0.12f + 0.38f * b)
+        val c = to + Offset(cos(a) * d, sin(a) * d - endH * 0.5f)
+        drawPath(sparklePath(c, cell * 0.09f * (1f - 0.6f * b)), if (j % 2 == 0) Color.White else PondColors.gold, alpha = 1f - b)
+    }
 }
 
 /**
@@ -434,8 +584,19 @@ private fun DrawScope.drawLotus(c: Offset, r: Float, sq: Int) {
  * Tourné vers la gauche, posé sur [anchor] (sous son ventre). [unit] : hauteur de référence ; le dessin tient dans
  * 0,91 × [unit] de haut et 1,24 × [unit] de large (bec −0,65, queue +0,59).
  * [tilt] : inclinaison à l'écran (degrés, sens horaire) ; [squash] : étirement vertical ; [crown] : 0 à 1, couronne du tour parfait.
+ * [flowers] fleurs empilées sur la tête (voir [drawFlowerHat]).
  */
-private fun DrawScope.drawDuckling(anchor: Offset, unit: Float, facingRight: Boolean, tilt: Float, squash: Float, crown: Float) {
+private fun DrawScope.drawDuckling(
+    anchor: Offset,
+    unit: Float,
+    facingRight: Boolean,
+    tilt: Float,
+    squash: Float,
+    crown: Float,
+    flowers: Int = 0,
+    sway: Float = 0f,
+    bounce: Float = 0f,
+) {
     withTransform({
         translate(anchor.x, anchor.y)
         rotate(tilt, pivot = Offset.Zero)
@@ -523,6 +684,7 @@ private fun DrawScope.drawDuckling(anchor: Offset, unit: Float, facingRight: Boo
             drawPath(path, PondColors.gold, alpha = crown)
             drawPath(path, PondColors.duckEdge, alpha = crown, style = Stroke(0.02f))
         }
+        if (flowers > 0) drawFlowerHat(flowers, sway, bounce, crown)
     }
 }
 
@@ -582,6 +744,8 @@ private fun DrawScope.drawHopShadow(pos: Offset, cell: Float, liftRatio: Float, 
  *    mot « PLOUF ! » qui éclate dans sa bulle de bande dessinée.
  * 3. Il remonte en dodelinant, étourdi (trois étoiles tournent au-dessus de sa tête), puis flotte, penaud, la tête
  *    basse ; sous la ligne d'eau, on devine son corps par transparence.
+ * Le chapeau ([hat] fleurs) se dandine pendant l'affolement ; au plongeon, les fleurs s'envolent et retombent flotter
+ * autour du canard. [leafFlower] / [leafFlowerScale] : fleur encore sur la feuille (cueillette en cours).
  * Quelques dizaines de formes par image au plus, et seulement pendant la gerbe.
  */
 private fun DrawScope.drawPlouf(
@@ -597,6 +761,10 @@ private fun DrawScope.drawPlouf(
     word: TextLayoutResult,
     burst: Path,
     ghost: Paint,
+    hat: Int,
+    hatBounce: Float,
+    leafFlower: Float,
+    leafFlowerScale: Float,
 ) {
     val unit = cell * 0.74f
     val pi = PI.toFloat()
@@ -611,7 +779,7 @@ private fun DrawScope.drawPlouf(
         val r = homeR * (1f - 0.5f * ls)
         rotate(sway, pivot = c) {
             drawLeaf(g.duckSq, c, r, alpha = 1f - ls)
-            if (hasLotus(g.duckSq) && ls < 0.5f) drawLotus(c, r * (1f - ls), g.duckSq)
+            if (leafFlower > 0f) drawLotus(c, r, g.duckSq, leafFlowerScale, leafFlower * (1f - ls))
         }
     }
     for (i in 0..3) {
@@ -627,21 +795,24 @@ private fun DrawScope.drawPlouf(
     val deep = 0.5f // au fond du plongeon : seule la tête dépasse
     var dy: Float
     var beakUp: Float
-    var squash = 1f
+    var squash = 1f - 0.07f * sin(pi * hatBounce)
     var jitter = 0f
+    var hatSway = 0f
     when {
-        e < 0.12f -> { // affolement sur la feuille qui tangue
+        e < 0.12f -> { // affolement sur la feuille qui tangue (le chapeau se dandine à contretemps)
             val a = e / 0.12f
             dy = 0.05f * a
             beakUp = sin(a * 6f * pi) * 11f
             jitter = sin(a * 14f * pi) * 0.025f * (1f - a)
             squash = 1f - 0.05f * abs(sin(a * 6f * pi))
+            hatSway = sin(a * 6f * pi + 1.2f) * 9f
         }
         e < PLOUF_IMPACT -> { // sursaut, bec en l'air, puis chute bec en avant
             val u = span(e, 0.12f, PLOUF_IMPACT)
             dy = 0.05f * (1f - u) - 0.42f * sin(pi * u)
             beakUp = 22f * sin(pi * u) - 30f * u * u
             squash = 1f + 0.1f * sin(pi * u)
+            hatSway = 10f * sin(pi * u)
         }
         e < 0.4f -> { // plongeon
             val v = span(e, PLOUF_IMPACT, 0.4f)
@@ -672,6 +843,26 @@ private fun DrawScope.drawPlouf(
         drawCircle(PondColors.ripple, cell * (0.35f + rp * 0.4f), surface, alpha = (1f - rp) * 0.5f * calm, style = Stroke(cell * 0.025f))
     }
 
+    // Les fleurs du chapeau, envolées au plongeon : en vol (dessinées après le canard), puis posées sur l'eau, où elles
+    // flottent en s'éloignant doucement (dessinées avant lui), chacune avec son rond dans l'eau.
+    val flight = { i: Int -> span(e, PLOUF_IMPACT + 0.03f * i, PLOUF_IMPACT + 0.26f + 0.03f * i) }
+    fun flowerSpot(i: Int): Offset {
+        val a = (200f + i * 360f / hat + noise(i, 23) * 30f) * pi / 180f
+        val d = cell * (0.62f + 0.2f * noise(i, 21))
+        val m = cell * 0.25f
+        return Offset((surface.x + cos(a) * d).coerceIn(m, size.width - m), (wl + sin(a) * d * 0.8f).coerceIn(m, size.height - m))
+    }
+    if (inWater) for (i in 0 until hat) if (flight(i) >= 1f) {
+        val spot = flowerSpot(i)
+        val landed = PLOUF_IMPACT + 0.26f + 0.03f * i
+        val away = spot - surface
+        val len = away.getDistance().coerceAtLeast(1f)
+        val at = spot + away * (cell * 0.12f * span(e, landed, 1f) / len)
+        val kr = span(e, landed, landed + 0.2f)
+        if (kr < 1f) drawCircle(PondColors.ripple, cell * (0.15f + 0.35f * kr), at, alpha = (1f - kr) * 0.8f, style = Stroke(cell * 0.025f))
+        drawLotusTop(at, cell * 0.17f, i * 40f)
+    }
+
     // Le canard : entier tant qu'il est hors de l'eau ; ensuite coupé à la ligne d'eau, le dessous vu par transparence,
     // entre les deux moitiés d'un anneau d'eau (l'arrière derrière lui, l'avant devant).
     if (inWater) {
@@ -687,7 +878,18 @@ private fun DrawScope.drawPlouf(
         clipRect(bottom = wl) { drawDuckling(anchor, unit, g.facingRight, tilt, squash, 0f) }
         drawArc(PondColors.ripple, 0f, 180f, false, ringTL, Size(ringW, ringH), alpha = 0.95f, style = Stroke(cell * 0.04f))
     } else {
-        drawDuckling(anchor, unit, g.facingRight, tilt, squash, 0f)
+        drawDuckling(anchor, unit, g.facingRight, tilt, squash, 0f, hat, hatSway, hatBounce)
+    }
+    if (inWater) {
+        // Position de chaque fleur sur le chapeau à l'instant du plongeon (bec en avant), point de départ de son vol.
+        val dive = Offset(pos.x, wl)
+        for (i in 0 until hat) {
+            val k = flight(i)
+            if (k >= 1f) continue
+            val from = dive + turn(Offset(side * HAT_X * unit, (HAT_Y - HAT_STEP * i) * unit), -30f * side)
+            val pos2 = from + (flowerSpot(i) - from) * k + Offset(0f, -sin(pi * k) * cell * 0.8f)
+            drawLotusSide(pos2, HAT_FLOWER * unit, 420f * k * (if (i % 2 == 0) 1f else -1f))
+        }
     }
 
     // Gouttes de sueur de l'affolement, de part et d'autre de la tête.
@@ -785,6 +987,7 @@ private fun PondBoard(
     hop: Animatable<Float, *>,
     sink: Animatable<Float, *>,
     endFx: Animatable<Float, *>,
+    pick: Animatable<Float, *>,
     pulse: State<Float>,
     bob: State<Float>,
     flow: State<Float>,
@@ -813,7 +1016,7 @@ private fun PondBoard(
                         val ctr = leafCenter(sq, cell)
                         val r = leafRadius(sq, cell)
                         drawLeaf(sq, ctr, r, path = paths.getValue(sq), brush = brushes.getValue(sq))
-                        if (hasLotus(sq)) drawLotus(ctr, r, sq)
+                        if (game.hasFlower(sq)) drawLotus(ctr, r, sq)
                     }
                 }
             },
@@ -843,6 +1046,19 @@ private fun PondBoard(
                         drawCircle(PondColors.halo, r * (1.12f + 0.06f * p), ctr, alpha = 0.22f + 0.22f * p, style = Stroke(cell * 0.12f))
                         drawCircle(PondColors.halo, r * 1.05f, ctr, alpha = 0.95f, style = Stroke(cell * 0.045f))
                     }
+                    // Fleurs encore à cueillir : une étincelle brille de temps en temps sur chacune, pour attirer l'œil.
+                    var bloom = g.flowerMask and (g.sunkMask or (1L shl g.duckSq)).inv()
+                    while (bloom != 0L) {
+                        val sq = java.lang.Long.numberOfTrailingZeros(bloom)
+                        bloom = bloom and (bloom - 1)
+                        val w = sin(2f * PI.toFloat() * (fl * 6f + noise(sq, 7)))
+                        if (w > 0.55f) {
+                            val k = (w - 0.55f) / 0.45f
+                            val r = leafRadius(sq, cell)
+                            val fc = lotusCenter(leafCenter(sq, cell), r)
+                            drawPath(sparklePath(fc + Offset(r * 0.5f, -r * 0.55f), cell * 0.11f * k), Color.White, alpha = k)
+                        }
+                    }
                     // Nénuphar quitté : il s'enfonce, entouré de ronds dans l'eau et de bulles.
                     val s = sink.value
                     if (g.lastFrom >= 0 && s < 1f) {
@@ -870,17 +1086,32 @@ private fun PondBoard(
                     val lift = if (from != home) sin(PI * t).toFloat() * cell * 0.5f else 0f
                     val unit = cell * 0.74f
                     val bobY = (bob.value - 0.5f) * cell * 0.035f
+                    // Chapeau à fleurs : la fleur en cours de cueillette n'y est pas encore ; elle s'y pose à PICK_LAND.
+                    val pk = pick.value
+                    val picking = g.hasFlower(g.duckSq) && pk < 1f
+                    val leafFlower = if (picking) 1f - span(pk, 0.1f, 0.2f) else 0f
+                    val leafFlowerScale = 1f + 0.25f * span(pk, 0f, 0.2f)
+                    val hat = g.flowers - if (picking && pk < PICK_LAND) 1 else 0
+                    val hatBounce = if (picking) span(pk, PICK_LAND, 1f) else 0f
+                    val anchor = Offset(pos.x, pos.y + cell * 0.21f - lift + bobY)
                     if (g.finished && !g.wonAll) {
-                        drawPlouf(g, e, cell, home, homeR, pos, lift, bobY, flow.value, word, burst, ghost)
+                        drawPlouf(g, e, cell, home, homeR, pos, lift, bobY, flow.value, word, burst, ghost, hat, hatBounce, leafFlower, leafFlowerScale)
                     } else {
                         // Nénuphar sous le caneton : petit rebond à l'atterrissage.
                         val b = if (t > 0.78f) sin(PI * (t - 0.78f) / 0.22f).toFloat() else 0f
                         drawLeaf(g.duckSq, home, homeR * (1f - 0.1f * b))
-                        if (hasLotus(g.duckSq)) drawLotus(home, homeR * (1f - 0.1f * b), g.duckSq)
+                        if (leafFlower > 0f) drawLotus(home, homeR * (1f - 0.1f * b), g.duckSq, leafFlowerScale, leafFlower)
                         drawHopShadow(pos, cell, lift / (cell * 0.5f), 1f)
-                        val squash = if (t > 0.85f) 1f - 0.12f * sin(PI * (t - 0.85f) / 0.15f).toFloat() else 1f
-                        val anchor = Offset(pos.x, pos.y + cell * 0.21f - lift + bobY)
-                        drawDuckling(anchor, unit, g.facingRight, 0f, squash, if (g.wonAll) min(1f, e * 3f) else 0f)
+                        val squash = (if (t > 0.85f) 1f - 0.12f * sin(PI * (t - 0.85f) / 0.15f).toFloat() else 1f) *
+                            (1f - 0.07f * sin(PI.toFloat() * hatBounce))
+                        // Le chapeau penche vers l'arrière pendant le saut et se dandine doucement au repos.
+                        val sway = 6f * sin(PI * t).toFloat() * (if (from != home) 1f else 0f) + (bob.value - 0.5f) * 5f
+                        drawDuckling(anchor, unit, g.facingRight, 0f, squash, if (g.wonAll) min(1f, e * 3f) else 0f, hat, sway, hatBounce)
+                    }
+                    if (picking) {
+                        val mirror = if (g.facingRight) -1f else 1f
+                        val top = anchor + Offset(mirror * HAT_X * unit, (HAT_Y - HAT_STEP * (g.flowers - 1)) * unit)
+                        drawPick(pk, lotusCenter(home, homeR) + Offset(0f, cell * 0.2f), top, cell * 0.45f, HAT_FLOWER * unit, cell)
                     }
                     if (g.wonAll && e < 1f) {
                         // Tour parfait : pluie d'étoiles.
@@ -911,10 +1142,14 @@ private fun PondBoard(
                 for (col in 0..7) {
                     val sq = (7 - row) * 8 + col
                     val state = when {
-                        sq == game.duckSq -> "canard"
+                        sq == game.duckSq -> when (game.flowers) {
+                            0 -> "canard"
+                            1 -> "canard, 1 fleur sur la tête"
+                            else -> "canard, ${game.flowers} fleurs sur la tête"
+                        }
                         game.isSunk(sq) -> "eau"
-                        sq in legal -> "nénuphar atteignable"
-                        else -> "nénuphar"
+                        sq in legal -> if (game.hasFlower(sq)) "nénuphar atteignable, avec une fleur" else "nénuphar atteignable"
+                        else -> if (game.hasFlower(sq)) "nénuphar, avec une fleur" else "nénuphar"
                     }
                     Box(
                         Modifier.weight(1f).fillMaxHeight().semantics {

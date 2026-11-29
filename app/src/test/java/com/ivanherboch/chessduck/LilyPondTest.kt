@@ -55,7 +55,35 @@ class LilyPondTest {
             assertTrue("départ $start : ${s.visitedCount}", s.wonAll && s.finished)
             assertEquals(-1L, s.sunkMask or (1L shl s.duckSq)) // tout a coulé, sauf le nénuphar du canard
             assertTrue(LilyPondState.verdict(s).contains("Tour parfait"))
+            // Toutes les fleurs sont cueillies : le chapeau devient une couronne.
+            assertEquals(LilyPondState.FLOWER_COUNT, s.flowers)
+            assertTrue(LilyPondState.verdict(s).contains("couronne"))
         }
+    }
+
+    /** Fleurs : tirées au hasard à chaque partie (jamais sous le canard au départ), cueillies en s'y posant. */
+    @Test
+    fun flowersArePickedOnLanding() {
+        for (seed in 0 until 200) {
+            val s = LilyPondState.start(kotlin.random.Random(seed))
+            assertEquals(LilyPondState.FLOWER_COUNT, java.lang.Long.bitCount(s.flowerMask))
+            assertFalse(s.hasFlower(s.duckSq))
+            assertEquals(0, s.flowers)
+        }
+        // Deux parties de suite n'ont pas (forcément) les mêmes fleurs.
+        assertTrue((0 until 20).map { LilyPondState.start(kotlin.random.Random(it)).flowerMask }.toSet().size > 1)
+        val s = LilyPondState(0, flowerMask = (1L shl 17) or (1L shl 63)) // a1, fleur en b3
+        val b3 = s.jumpTo(17)
+        assertTrue(b3.hasFlower(17) && b3.flowers == 1)
+        val next = b3.jumpTo(b3.legalJumps.first())
+        assertEquals(1, next.flowers) // la fleur reste sur le chapeau quand le nénuphar coule
+        assertEquals((1L shl 17) or (1L shl 63), next.flowerMask)
+        // Fin de partie : le chapeau est annoncé, au singulier comme au pluriel.
+        val splash = LilyPondState(0, (1L shl 10) or (1L shl 17), flowerMask = 1L shl 10)
+        assertTrue(splash.finished && LilyPondState.verdict(splash).endsWith("Chapeau : 1 fleur !"))
+        val two = splash.copy(flowerMask = (1L shl 10) or (1L shl 17))
+        assertTrue(LilyPondState.verdict(two).endsWith("Chapeau : 2 fleurs !"))
+        assertFalse(LilyPondState.verdict(splash.copy(flowerMask = 1L shl 40)).contains("Chapeau"))
     }
 
     @Test
