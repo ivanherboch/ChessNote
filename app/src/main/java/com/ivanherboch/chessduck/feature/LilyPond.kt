@@ -87,6 +87,11 @@ object PondColors {
     val lotusPink = Color(0xFFF7A8C4)
     val lotusWhite = Color(0xFFFFF7FB)
     val gold = Color(0xFFFFC83D)
+    // « Plouf ! » : gerbe d'eau, gouttes de sueur, et le mot dans sa bulle (bleu du mode enfant, ≥ 4,5:1 sur blanc).
+    val spray = Color(0xFFBDEFF5)
+    val splashLight = Color(0xFF7DD3FC)
+    val splashEdge = Color(0xFF38BDF8)
+    val splashInk = Color(0xFF0369A1)
     // Canard en plastique vectorisé : jaune lumineux, ombré doucement vers l'arrière et le dessous.
     val duckLight = Color(0xFFFFF4B0)
     val duckMid = Color(0xFFFFD82E)

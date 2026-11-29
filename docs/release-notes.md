@@ -1,3 +1,10 @@
+## ChessDuck 4.7.6 — retourner l'échiquier en mode enfant
+
+APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).
+
+- Mode enfant : un nouveau bouton, dans la barre sous l'échiquier à côté des flèches, retourne l'échiquier. Le joueur des Noirs peut ainsi avoir son camp en bas. Un second appui remet les Blancs en bas. L'icône pivote pour montrer le sens choisi, et ce sens est conservé quand on tourne le téléphone.
+- Petites finitions graphiques et sonores.
+
 ## ChessDuck 4.7.5 — finitions
 
 APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).

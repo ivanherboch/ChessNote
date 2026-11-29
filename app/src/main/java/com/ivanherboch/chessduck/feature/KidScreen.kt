@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.Close
 import com.ivanherboch.chessduck.ui.icons.Flag
 import com.ivanherboch.chessduck.ui.icons.Replay
 import com.ivanherboch.chessduck.ui.icons.SportsEsports
+import com.ivanherboch.chessduck.ui.icons.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -127,6 +128,7 @@ internal fun KidButton(
     maxSize: TextUnit = 18.sp,
     icon: ImageVector? = null,
     contentDescription: String? = null,
+    iconRotation: Float = 0f,
 ) {
     val fb = LocalFeedback.current
     val source = remember { MutableInteractionSource() }
@@ -147,7 +149,7 @@ internal fun KidButton(
             contentAlignment = Alignment.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(26.dp))
+                if (icon != null) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = iconRotation })
                 if (label.isNotEmpty()) AutoText(
                     label, color = ink, maxSize = maxSize, minSize = 13.sp, weight = FontWeight.Bold, align = TextAlign.Center,
                     modifier = Modifier.padding(start = if (icon != null) 6.dp else 0.dp),
@@ -257,6 +259,9 @@ private fun KidGame(vm: KidViewModel, onQuit: () -> Unit, onResign: () -> Unit) 
     DisposableEffect(vm) { onDispose { vm.pieceClosed() } }
     // Message bref quand l'enfant touche une pièce qui ne peut pas bouger.
     var blocked by remember { mutableStateOf<String?>(null) }
+    // Sens de l'échiquier : les Noirs peuvent mettre leur camp en bas pour jouer face à l'écran (conservé à la rotation).
+    var flipped by rememberSaveable { mutableStateOf(false) }
+    val flipTurn by animateFloatAsState(if (flipped) 180f else 0f, tween(320), label = "retourner")
     LaunchedEffect(blocked) { if (blocked != null) { delay(4000); blocked = null } }
     AnimatedContent(demo, label = "leçon", transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }) { shown ->
         val piece = KID_LEGEND.firstOrNull { it.type == shown }
@@ -304,6 +309,7 @@ private fun KidGame(vm: KidViewModel, onQuit: () -> Unit, onResign: () -> Unit) 
                         position = pos,
                         modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(DuckRadius.Kid - 7.dp)),
                         interactive = s.result == null,
+                        flipped = flipped,
                         lastMove = last,
                         anim = s.anim,
                         kid = true,
@@ -327,8 +333,14 @@ private fun KidGame(vm: KidViewModel, onQuit: () -> Unit, onResign: () -> Unit) 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         KidButton("", KidBlue, vm::back, Modifier.weight(1f), enabled = cur > 0, icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Coup précédent")
                         KidButton("", KidBlue, vm::forward, Modifier.weight(1f), enabled = cur < s.line.size, icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Coup suivant")
-                        if (s.result == null) KidButton("Abandonner", KidOrange, onResign, Modifier.weight(1.9f), enabled = s.line.size > 0, icon = Icons.Rounded.Flag)
-                        else KidButton("Rejouer", KidGreen, vm::reset, Modifier.weight(1.9f), icon = Icons.Rounded.Replay)
+                        // Commandes de vue groupées (coups, sens), sous le pouce et à l'écart de l'action finale ; même
+                        // libellé que dans les autres modes. L'icône pivote : on voit d'un coup d'œil que la vue a changé.
+                        KidButton(
+                            "", KidBlue, { flipped = !flipped }, Modifier.weight(1f), icon = Icons.Rounded.SwapVert, iconRotation = flipTurn,
+                            contentDescription = if (flipped) "Retourner l'échiquier, les Noirs sont en bas" else "Retourner l'échiquier, les Blancs sont en bas",
+                        )
+                        if (s.result == null) KidButton("Abandonner", KidOrange, onResign, Modifier.weight(2.2f), enabled = s.line.size > 0, icon = Icons.Rounded.Flag)
+                        else KidButton("Rejouer", KidGreen, vm::reset, Modifier.weight(2.2f), icon = Icons.Rounded.Replay)
                     }
                 }
             },

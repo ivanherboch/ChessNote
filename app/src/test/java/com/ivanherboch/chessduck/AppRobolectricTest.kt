@@ -323,12 +323,18 @@ class AppRobolectricTest {
         rule.onNodeWithText("Recommencer").performClick(); settle(600)
         rule.onNodeWithText("Oui, recommencer").performClick(); settle(800)
         rule.onNodeWithText("1 / 64").assertExists()
-        // On saute jusqu'à ne plus pouvoir : « Plouf ! ».
+        // On saute jusqu'à ne plus pouvoir : « Plouf ! ». L'horloge avance à la main pour saisir l'animation en cours.
+        rule.mainClock.autoAdvance = false
         var guard = 0
         while (guard++ < 64 && rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("nénuphar atteignable", substring = true)).fetchSemanticsNodes().isNotEmpty()) {
             rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("nénuphar atteignable", substring = true)).onFirst().performClick()
             rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
         }
+        // Image par image : nénuphar qui tangue, sursaut, plongeon (gerbe et « PLOUF ! »), remontée étourdie.
+        for ((ms, name) in listOf(72L to "9c1_plouf_affole", 312L to "9c2_plouf_sursaut", 288L to "9c3_plouf_gerbe", 648L to "9c4_plouf_etourdi")) {
+            rule.mainClock.advanceTimeBy(ms); rule.waitForIdle(); shot(name)
+        }
+        rule.mainClock.autoAdvance = true
         settle(2500); shot("9c_mare_plouf")
         assertTrue(rule.onAllNodesWithText("sur 64", substring = true).fetchSemanticsNodes().isNotEmpty())
         // Partie finie : rien à perdre, on quitte sans confirmation.
@@ -1195,6 +1201,12 @@ class AppRobolectricTest {
         rule.onNodeWithText("Bleu-Orange").performScrollTo(); settle(600); shot("5c_palettes_jour")
         rule.onNodeWithText("Réinitialiser mon ELO").performScrollTo(); settle(600); shot("5e_parametres_bas")
         rule.onNodeWithText("Activer le mode enfant").performScrollTo().performClick(); settle(1500); shot("9_enfant")
+        // Retourner l'échiquier (barre de commandes, à côté des flèches) : les Noirs passent en bas, puis retour.
+        desc("Retourner l'échiquier").performClick(); settle(800); shot("9_enfant_retourne")
+        desc("Échiquier, vue des Noirs").assertExists()
+        desc("les Noirs sont en bas").assertExists()
+        desc("Retourner l'échiquier").performClick(); settle(800)
+        desc("Échiquier, vue des Blancs").assertExists()
         // Leçons animées du mode enfant
         desc("Cavalier :").performClick(); settle(1400); shot("9b_lecon_cavalier")
         rule.onNodeWithText("Revenir à la partie").performClick(); settle(800)

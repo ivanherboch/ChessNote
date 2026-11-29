@@ -105,6 +105,7 @@ class ContrastTest {
         check("mare bulle", pond.ink, Color.White)
         check("mare nouveau record", pond.recordInk, pond.recordFill)
         check("mare bouton retour", pond.inkSoft, Color.White, 3f)
+        check("mare mot de la gerbe", pond.splashInk, Color.White)
         // Palette Bleu-Orange : mêmes contrastes, bons coups bleus et erreurs vermillon (jamais du vert contre du rouge).
         for (n in listOf("!!", "!", "?!", "?", "??")) check("annotation daltonisme $n", Color.White, annotationColor(n, colorBlind = true))
         for (n in listOf("!!", "!")) assertTrue(n, annotationColor(n, true).blue > annotationColor(n, true).red)
