@@ -63,6 +63,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -617,13 +621,14 @@ private fun DrawScope.drawPick(p: Float, from: Offset, to: Offset, startH: Float
 }
 
 /**
- * Canard de bain en aplats, décalqué au plus près du modèle retenu (voir DuckArt.kt), d'un jaune franc.
- * Tourné vers la gauche, posé sur [anchor] (sous son ventre). [unit] : hauteur de référence ; le dessin tient dans
- * 0,91 × [unit] de haut et 0,94 × [unit] de large (bec −0,47, queue +0,47).
+ * Le canard de la mare : l'image du canard ([art], res/drawable-nodpi/pond_duck.png, détourée), dessinée telle quelle.
+ * Tourné vers la gauche (l'image, qui regarde à droite, est retournée), posé sur [anchor] (sous son ventre).
+ * [unit] : hauteur de référence ; le dessin tient dans 0,91 × [unit] de haut et 0,79 × [unit] de large.
  * [tilt] : inclinaison à l'écran (degrés, sens horaire) ; [squash] : étirement vertical ; [crown] : 0 à 1, couronne du tour parfait.
  * [flowers] fleurs empilées sur la tête (voir [drawFlowerHat]).
  */
 private fun DrawScope.drawDuckling(
+    art: ImageBitmap,
     anchor: Offset,
     unit: Float,
     facingRight: Boolean,
@@ -640,17 +645,13 @@ private fun DrawScope.drawDuckling(
         rotate(tilt, pivot = Offset.Zero)
         scale(if (facingRight) -unit else unit, unit * squash, pivot = Offset.Zero)
     }) {
-        // Contours du modèle, dans son propre repère : silhouette, ombres, liseré de l'aile, bec, dessous du bec, œil.
+        // L'image, ramenée sous les pieds du canard et à sa hauteur de référence ; retournée, elle regarde à gauche.
+        val k = 0.91f / art.height
         withTransform({
-            scale(DUCK_ART_SCALE, DUCK_ART_SCALE, pivot = Offset.Zero)
-            translate(-DUCK_ART_X, -DUCK_ART_Y)
+            scale(-k, k, pivot = Offset.Zero)
+            translate(-art.width / 2f, -art.height.toFloat())
         }) {
-            drawPath(DUCK_ART_BODY, PondColors.duckBody)
-            drawPath(DUCK_ART_SHADE, PondColors.duckShade)
-            drawPath(DUCK_ART_HIGHLIGHT, PondColors.duckHighlight)
-            drawPath(DUCK_ART_BEAK, PondColors.beak)
-            drawPath(DUCK_ART_BEAK_DARK, PondColors.beakDark)
-            drawPath(DUCK_ART_EYE, PondColors.duckEye)
+            drawImage(art, filterQuality = FilterQuality.High)
         }
         if (crown > 0f) {
             val cw = 0.34f
@@ -739,6 +740,7 @@ private fun DrawScope.drawPlouf(
     leafFlower: Float,
     leafFlowerScale: Float,
     stolen: Int,
+    art: ImageBitmap,
 ) {
     val unit = cell * 0.74f
     val pi = PI.toFloat()
@@ -839,14 +841,14 @@ private fun DrawScope.drawPlouf(
         drawArc(PondColors.ripple, 180f, 180f, false, ringTL, Size(ringW, ringH), alpha = 0.7f, style = Stroke(cell * 0.03f))
         clipRect(top = wl, bottom = wl + unit) {
             drawContext.canvas.saveLayer(Rect(anchor.x - unit, wl, anchor.x + unit, wl + unit), ghost)
-            drawDuckling(anchor, unit, g.facingRight, tilt, squash, 0f)
+            drawDuckling(art, anchor, unit, g.facingRight, tilt, squash, 0f)
             drawContext.canvas.restore()
         }
-        clipRect(bottom = wl) { drawDuckling(anchor, unit, g.facingRight, tilt, squash, 0f) }
+        clipRect(bottom = wl) { drawDuckling(art, anchor, unit, g.facingRight, tilt, squash, 0f) }
         drawArc(PondColors.ripple, 0f, 180f, false, ringTL, Size(ringW, ringH), alpha = 0.95f, style = Stroke(cell * 0.04f))
     } else {
         val fall = hatFall(g.flowers, hatSway, (cell * 0.03f - anchor.y) / unit, hatDir)
-        drawDuckling(anchor, unit, g.facingRight, tilt, squash, 0f, hat, hatSway, hatBounce, fall)
+        drawDuckling(art, anchor, unit, g.facingRight, tilt, squash, 0f, hat, hatSway, hatBounce, fall)
     }
     if (inWater) {
         // Position de chaque fleur sur le chapeau à l'instant du plongeon (bec en avant), point de départ de son vol.
@@ -1417,6 +1419,9 @@ private fun PondBoard(
 ) {
     val jumpNow by rememberUpdatedState(onJump)
     val current by rememberUpdatedState(game)
+    // Image du canard, décodée une fois ; mipmaps : nette même réduite à la taille d'une case.
+    val duckArt = ImageBitmap.imageResource(R.drawable.pond_duck)
+    remember(duckArt) { duckArt.asAndroidBitmap().setHasMipMap(true); duckArt.prepareToDraw() }
     val measurer = rememberTextMeasurer()
     Box(modifier) {
         // Couche fixe : seuls les nénuphars à flot qui ne bougent pas (ni sous le canard, ni en train de couler).
@@ -1544,7 +1549,7 @@ private fun PondBoard(
                     val hatDir = if ((if (mirror > 0f) size.width - anchor.x else anchor.x) >= cell * 1.5f) 1f else -1f
                     val fall = hatFall(g.flowers, sway, (cell * 0.03f - anchor.y) / unit, hatDir)
                     if (plouf) {
-                        drawPlouf(g, e, cell, home, homeR, pos, lift, bobY, flow.value, word, burst, ghost, hat, hatBounce, hatDir, leafFlower, leafFlowerScale, stolen)
+                        drawPlouf(g, e, cell, home, homeR, pos, lift, bobY, flow.value, word, burst, ghost, hat, hatBounce, hatDir, leafFlower, leafFlowerScale, stolen, duckArt)
                         // La voleuse passe devant tout le monde ; tournée finie, elle se repose chez elle, coiffée du chapeau.
                         if (thief != null) {
                             if (st < 1f) drawFrogThief(cell, frogHome, thief.first, st, bobY)
@@ -1558,7 +1563,7 @@ private fun PondBoard(
                         drawHopShadow(pos, cell, lift / (cell * 0.5f), 1f)
                         val squash = (if (t > 0.85f) 1f - 0.12f * sin(PI * (t - 0.85f) / 0.15f).toFloat() else 1f) *
                             (1f - 0.07f * sin(PI.toFloat() * hatBounce))
-                        drawDuckling(anchor, unit, g.facingRight, 0f, squash, if (g.wonAll) min(1f, e * 3f) else 0f, hat, sway, hatBounce, fall)
+                        drawDuckling(duckArt, anchor, unit, g.facingRight, 0f, squash, if (g.wonAll) min(1f, e * 3f) else 0f, hat, sway, hatBounce, fall)
                     }
                     if (picking) {
                         // La fleur vole jusqu'à sa place au sommet de la pile, avec l'inclinaison qu'elle y aura.

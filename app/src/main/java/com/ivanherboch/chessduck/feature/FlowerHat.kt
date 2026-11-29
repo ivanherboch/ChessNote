@@ -20,9 +20,9 @@ internal fun turn(v: Offset, degrees: Float): Offset {
 }
 
 // Chapeau à fleurs, en unités du canard (tourné vers la gauche) : centre et rayon de la tête du canard (cercle ajusté
-// sur la tête du dessin, voir DuckArt.kt ; la base du chapeau est sur le haut de la tête), taille et pas des fleurs.
-internal val HEAD = Offset(-0.0892f, -0.6808f)
-internal const val HAT_LIFT = 0.2337f
+// sur la tête de l'image pond_duck.png ; la base du chapeau est sur le haut de la tête), taille et pas des fleurs.
+internal val HEAD = Offset(-0.0723f, -0.68f)
+internal const val HAT_LIFT = 0.2293f
 internal const val HAT_FLOWER = 0.42f
 internal const val HAT_STEP = 0.24f
 
