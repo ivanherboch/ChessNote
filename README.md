@@ -11,7 +11,7 @@ Application Android francophone d'apprentissage, d'entraînement et de jeu aux �
 | ⚔️ Jeu Libre | Ordinateur local (Stockfish) 600–2400 ELO, partie libre (par défaut, avec filet de sécurité, activable en pleine partie) ou classée (ELO FIDE, K = 32) ; un seul ELO, que font évoluer les problèmes et les parties classées, 2 joueurs, historique et revue annotée |
 | 🧒 Mode enfant | Écran joyeux à 2 joueurs, grand échiquier, cavalier-girafe, leçons animées du déplacement de chaque pièce (Paramètres) |
 
-Téléphone : portrait, ou paysage compact (rail de navigation, sans en-tête). Tablette : deux colonnes en paysage, échiquier à gauche et commandes à droite.
+Téléphone : portrait, ou paysage compact (rail de navigation, sans en-tête). Tablette : deux colonnes en paysage, échiquier à gauche et commandes à droite (inversés avec le réglage « Échiquier à droite (gaucher) »).
 
 **Sauvegarde** : Paramètres > « Sauvegarde hors-ligne » exporte toute la progression (leçons, problèmes, parties, tests, ELO,
 réglages) dans un fichier JSON et la réimporte, sans réseau ni permission. La base des problèmes est exclue de la

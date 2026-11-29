@@ -50,6 +50,8 @@ interface SettingsRepository {
     /** Index de la matière d'échiquier dans BoardTheme. */
     suspend fun setBoardTheme(v: Int)
     suspend fun setCoords(v: Boolean)
+    /** Gaucher : en paysage, l'échiquier passe à droite. */
+    suspend fun setBoardRight(v: Boolean)
     suspend fun setConfirmActions(v: Boolean)
     suspend fun setHaptics(v: Boolean)
     suspend fun setSound(v: Boolean)

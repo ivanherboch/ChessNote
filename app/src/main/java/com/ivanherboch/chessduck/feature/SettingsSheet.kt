@@ -202,6 +202,11 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
 
         SectionTitle("Mode d'affichage")
         DuckSegmentedRow(listOf("Système", "Jour", "Nuit"), st.themeMode, { i -> scope.launch { prefs.setThemeMode(i) } }, Modifier.fillMaxWidth())
+        SwitchRow(
+            "Échiquier à droite (gaucher)",
+            "En paysage, l'échiquier passe à droite et les boutons à gauche, sous le pouce gauche. Dans tous les modes.",
+            st.boardRight,
+        ) { v -> scope.launch { prefs.setBoardRight(v) } }
 
         SectionTitle("Aides pendant le jeu")
         SwitchRow("Afficher les coordonnées", "Lettres a–h et chiffres 1–8 sur l'échiquier. Masquez-les pour vous entraîner à la notation.", st.coords) { v ->

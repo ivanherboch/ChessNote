@@ -97,6 +97,7 @@ import com.ivanherboch.chessduck.data.SettingsRepository
 import com.ivanherboch.chessduck.ui.DuckRadius
 import com.ivanherboch.chessduck.ui.Fredoka
 import com.ivanherboch.chessduck.ui.ChessDuckTheme
+import com.ivanherboch.chessduck.ui.LocalBoardRight
 import com.ivanherboch.chessduck.ui.LocalDuck
 import com.ivanherboch.chessduck.ui.icons.Logout
 import androidx.compose.ui.draw.blur
@@ -154,6 +155,7 @@ private enum class PondAsk { RESTART, QUIT }
 
 @Composable
 private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars: Boolean) {
+    val boardRight = LocalBoardRight.current
     val fb = LocalFeedback.current
     val scope = rememberCoroutineScope()
     var ask by rememberSaveable { mutableStateOf<PondAsk?>(null) }
@@ -290,15 +292,20 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
     ) {
         val z = if (min(maxWidth.value, maxHeight.value) >= 600f) TABLET_ZOOM else 1f
         if (maxWidth > maxHeight) {
-            // Paysage : la mare prend toute la hauteur à gauche ; score, bulle et bouton à droite.
+            // Paysage : la mare prend toute la hauteur à gauche ; score, bulle et bouton à droite (côtés inversés pour
+            // les gauchers, comme l'échiquier des autres modes).
             Row(Modifier.fillMaxSize().padding(8.dp)) {
-                board(Modifier.fillMaxHeight().aspectRatio(1f))
-                Column(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!boardRight) board(Modifier.fillMaxHeight().aspectRatio(1f))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().padding(start = if (boardRight) 0.dp else 14.dp, end = if (boardRight) 14.dp else 0.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     header(z)
                     scores(z)
                     Spacer(Modifier.weight(1f))
                     footer(z)
                 }
+                if (boardRight) board(Modifier.fillMaxHeight().aspectRatio(1f))
             }
         } else {
             // Portrait : la mare prend toute la largeur ; l'ensemble est groupé au centre. Si la hauteur manque

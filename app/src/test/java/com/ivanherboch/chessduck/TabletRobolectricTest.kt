@@ -49,6 +49,7 @@ class TabletRobolectricTest {
     fun leaveKidMode() = runBlocking {
         val prefs = ApplicationProvider.getApplicationContext<ChessDuckApp>().prefs
         prefs.setKidMode(false)
+        prefs.setBoardRight(false)
         prefs.setLesson(1)
         prefs.setAcademyLevel(2)
         // Jeu Libre d'un élève déjà engagé : partie classée à 1200, sans filet (les défauts sans stress ont leurs tests).
@@ -139,6 +140,35 @@ class TabletRobolectricTest {
         rule.onNodeWithContentDescription("Quitter la mare").performClick(); settle(600)
         rule.onNodeWithText("Oui, quitter").performClick(); settle(1000)
         rule.onNodeWithTag("mascot_duck").assertIsDisplayed()
+    }
+
+    /**
+     * Réglage gaucher (Paramètres) : en paysage, l'échiquier passe à droite et les commandes à gauche, dans les modes
+     * comme dans la mare ; le rail de navigation reste à gauche.
+     */
+    @Test
+    fun leftHandedBoardOnTheRight() {
+        settle(2500)
+        rule.onNodeWithContentDescription("Paramètres").performClick(); settle(800)
+        rule.onNodeWithText("Échiquier à droite (gaucher)").performScrollTo().performClick(); settle(600)
+        rule.onAllNodesWithContentDescription("Fermer").onLast().performClick(); settle(800)
+        rule.onNodeWithText("Jeu Libre").performClick(); settle(2000); shot("t14_gaucher_jeu")
+        val board = rule.onNodeWithContentDescription("Échiquier, vue des", substring = true).fetchSemanticsNode().boundsInRoot
+        val hint = rule.onNodeWithText("Indice", substring = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("échiquier ${board.left} / indice ${hint.right}", board.left > hint.right)
+        val rail = rule.onNodeWithText("Notation").fetchSemanticsNode().boundsInRoot
+        assertTrue("rail à gauche", rail.right <= hint.left)
+        rule.onNodeWithText("Notation").performClick(); settle(1500); shot("t15_gaucher_notation")
+        val board2 = rule.onNodeWithContentDescription("Échiquier, vue des", substring = true).fetchSemanticsNode().boundsInRoot
+        val key = rule.onNodeWithContentDescription("grand roque").fetchSemanticsNode().boundsInRoot
+        assertTrue("clavier à gauche", key.right < board2.left)
+        // La mare suit le même côté.
+        val duck = rule.onNodeWithTag("mascot_duck")
+        repeat(5) { duck.performTouchInput { click() }; rule.mainClock.advanceTimeBy(200) }
+        settle(1500); shot("t16_gaucher_mare")
+        val cell = rule.onNodeWithContentDescription("a1, ", substring = true).fetchSemanticsNode().boundsInRoot
+        val restart = rule.onNodeWithText("Recommencer").fetchSemanticsNode().boundsInRoot
+        assertTrue("mare à droite", cell.left > restart.right)
     }
 
     /** Mare sur tablette en paysage : la grille occupe toute la hauteur, le score et le bouton à droite. */

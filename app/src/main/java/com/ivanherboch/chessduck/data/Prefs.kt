@@ -96,6 +96,8 @@ data class Settings(
     val boardTheme: Int = 0,
     /** Coordonnées a–h / 1–8 affichées sur l'échiquier. */
     val coords: Boolean = true,
+    /** Gaucher : en paysage, échiquier à droite et commandes à gauche (sous le pouce gauche). */
+    val boardRight: Boolean = false,
     /** Confirmation avant d'abandonner ou de recommencer une partie en cours. */
     val confirmActions: Boolean = true,
     /** Meilleure série de bonnes réponses en Notation. */
@@ -170,6 +172,7 @@ class Prefs(private val context: Context) : SettingsRepository {
         val palette = intPreferencesKey("palette")
         val boardTheme = intPreferencesKey("board_theme")
         val coords = booleanPreferencesKey("show_coords")
+        val boardRight = booleanPreferencesKey("board_right")
         val confirm = booleanPreferencesKey("confirm_actions")
         val notationBest = intPreferencesKey("notation_best_streak")
         val lilyBest = intPreferencesKey("lily_best")
@@ -229,6 +232,7 @@ class Prefs(private val context: Context) : SettingsRepository {
             palette = p[K.palette] ?: 0,
             boardTheme = p[K.boardTheme] ?: 0,
             coords = p[K.coords] ?: true,
+            boardRight = p[K.boardRight] ?: false,
             confirmActions = p[K.confirm] ?: true,
             notationBest = p[K.notationBest] ?: 0,
             lilyBest = p[K.lilyBest] ?: 0,
@@ -274,6 +278,7 @@ class Prefs(private val context: Context) : SettingsRepository {
     override suspend fun setPalette(v: Int) { context.store.edit { it[K.palette] = v } }
     override suspend fun setBoardTheme(v: Int) { context.store.edit { it[K.boardTheme] = v } }
     override suspend fun setCoords(v: Boolean) { context.store.edit { it[K.coords] = v } }
+    override suspend fun setBoardRight(v: Boolean) { context.store.edit { it[K.boardRight] = v } }
     override suspend fun setConfirmActions(v: Boolean) { context.store.edit { it[K.confirm] = v } }
     override suspend fun setNotationBest(v: Int) { context.store.edit { if (v > (it[K.notationBest] ?: 0)) it[K.notationBest] = v } }
     override suspend fun setLilyBest(v: Int) { context.store.edit { if (v > (it[K.lilyBest] ?: 0)) it[K.lilyBest] = v } }

@@ -1,3 +1,10 @@
+## ChessDuck 4.8.0 — échiquier à droite pour les gauchers
+
+APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).
+
+- Nouveau réglage « Échiquier à droite (gaucher) », dans Paramètres > Mode d'affichage. En paysage (téléphone ou tablette), l'échiquier passe à droite et les boutons à gauche, sous le pouce gauche : clavier de Notation, Indice, Annuler, Suivant… Il s'applique à tous les modes, mode enfant compris. La barre de navigation reste à gauche. En portrait, rien ne change.
+- Le réglage est inclus dans la sauvegarde hors-ligne.
+
 ## ChessDuck 4.7.7 — finitions paysage et tablette
 
 APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).

@@ -65,6 +65,7 @@ class FakeSettings(initial: Settings = Settings(lessonId = 1, academyLevel = 2, 
     override suspend fun setPalette(v: Int) = flow.update { it.copy(palette = v) }
     override suspend fun setBoardTheme(v: Int) = flow.update { it.copy(boardTheme = v) }
     override suspend fun setCoords(v: Boolean) = flow.update { it.copy(coords = v) }
+    override suspend fun setBoardRight(v: Boolean) = flow.update { it.copy(boardRight = v) }
     override suspend fun setConfirmActions(v: Boolean) = flow.update { it.copy(confirmActions = v) }
     override suspend fun setHaptics(v: Boolean) = flow.update { it.copy(haptics = v) }
     override suspend fun setSound(v: Boolean) = flow.update { it.copy(sound = v) }

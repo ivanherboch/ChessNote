@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.ivanherboch.chessduck.feature.LilyPondScreen
 import com.ivanherboch.chessduck.ui.LocalCompactHeight
+import com.ivanherboch.chessduck.ui.LocalBoardRight
 import com.ivanherboch.chessduck.ui.isCompactHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -129,6 +130,7 @@ data class AppChrome(
     val palette: Int,
     val boardTheme: Int,
     val coords: Boolean,
+    val boardRight: Boolean,
     val haptics: Boolean,
     val sound: Boolean,
     val kidMode: Boolean,
@@ -146,7 +148,7 @@ class MainActivity : ComponentActivity() {
         // d'ELO ou de série ne recomposent plus tout l'arbre de l'application.
         val chrome = MutableStateFlow<AppChrome?>(null)
         lifecycleScope.launch {
-            app.prefs.settings.map { AppChrome(it.themeMode, it.palette, it.boardTheme, it.coords, it.haptics, it.sound, it.kidMode) }
+            app.prefs.settings.map { AppChrome(it.themeMode, it.palette, it.boardTheme, it.coords, it.boardRight, it.haptics, it.sound, it.kidMode) }
                 .distinctUntilChanged().collect { chrome.value = it }
         }
         splash.setKeepOnScreenCondition { chrome.value == null }
@@ -172,7 +174,7 @@ class MainActivity : ComponentActivity() {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     CompositionLocalProvider(
                         LocalFeedback provides app.feedback, LocalShowCoords provides st.coords,
-                        LocalIsTwoPane provides isTwoPane(maxWidth, maxHeight),
+                        LocalIsTwoPane provides isTwoPane(maxWidth, maxHeight), LocalBoardRight provides st.boardRight,
                         LocalCompactHeight provides (isTwoPane(maxWidth, maxHeight) && isCompactHeight(maxHeight)),
                     ) {
                         MainScreen(st, app.container.settings, app.container.narrator, app.scope)

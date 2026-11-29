@@ -268,7 +268,8 @@ fun WholeOrNothing(modifier: Modifier = Modifier, content: @Composable () -> Uni
 /**
  * Gabarit d'un module : bandeau haut, [overBoard], échiquier carré adaptatif, [underBoard], zone du pouce.
  * En portrait, l'échiquier prend toute la largeur tant que la zone basse conserve [bottomMin].
- * En paysage (tablette), l'échiquier occupe la hauteur à gauche et les commandes forment une seconde colonne.
+ * En paysage, l'échiquier occupe la hauteur à gauche (à droite avec le réglage gaucher, [LocalBoardRight]) et les
+ * commandes forment une seconde colonne.
  * [underBoardFullWidth] : en portrait, [underBoard] occupe toute la largeur (pastilles) au lieu de celle de l'échiquier.
  */
 @Composable
@@ -291,6 +292,7 @@ fun ModuleLayout(
     // Elle grandit aussitôt qu'un texte en a besoin, et ne se relâche que si au moins RESERVE_RELEASE se libère
     // durablement : la grille ne « respire » pas à chaque coup, mais retrouve sa taille après un long message.
     val twoPane = LocalIsTwoPane.current
+    val boardRight = LocalBoardRight.current
     var reserve by remember(reserveKey) { mutableIntStateOf(0) }
     var target by remember(reserveKey) { mutableIntStateOf(0) }
     val releasePx = with(LocalDensity.current) { RESERVE_RELEASE.roundToPx() }
@@ -321,7 +323,7 @@ fun ModuleLayout(
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         if (twoPane) {
-            // Paysage : échiquier à gauche sur toute la hauteur, panneau de commandes à droite.
+            // Paysage : échiquier sur toute la hauteur d'un côté (gauche, ou droite pour les gauchers), commandes de l'autre.
             val gap = 12.dp.roundToPx()
             val probe = minOf(h, (w * 0.6f).toInt())
             val underH0 = measurables[3].minIntrinsicHeight(probe)
@@ -337,12 +339,14 @@ fun ModuleLayout(
             val topP = measurables[0].measure(Constraints(minWidth = panelW, maxWidth = panelW, minHeight = 0, maxHeight = h))
             val bottomP = measurables[2].measure(Constraints.fixed(panelW, (h - topP.height).coerceAtLeast(0)))
             val y0 = ((h - side - underP.height - overP.height) / 2).coerceAtLeast(0)
+            val boardX = if (boardRight) w - side else 0
+            val panelX = if (boardRight) 0 else side + gap
             return@Layout layout(w, h) {
-                overP.place(0, y0)
-                boardP.place(0, y0 + overP.height)
-                underP.place(0, y0 + overP.height + side)
-                topP.place(side + gap, 0)
-                bottomP.place(side + gap, topP.height)
+                overP.place(boardX, y0)
+                boardP.place(boardX, y0 + overP.height)
+                underP.place(boardX, y0 + overP.height + side)
+                topP.place(panelX, 0)
+                bottomP.place(panelX, topP.height)
             }
         }
         val topP = measurables[0].measure(Constraints(minWidth = w, maxWidth = w, minHeight = 0, maxHeight = h))

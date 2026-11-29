@@ -243,10 +243,13 @@ val LocalDuck = staticCompositionLocalOf { NightColors }
 val LocalDuckFont = staticCompositionLocalOf<FontFamily?> { null }
 
 /**
- * Mise en page à deux colonnes (échiquier à gauche, commandes à droite) : source de vérité unique, calculée une
+ * Mise en page à deux colonnes (échiquier d'un côté, commandes de l'autre) : source de vérité unique, calculée une
  * fois à la racine à partir de la taille de la fenêtre et lue par la navigation, ModuleLayout et la revue.
  */
 val LocalIsTwoPane = staticCompositionLocalOf { false }
+
+/** Réglage « gaucher » : en deux colonnes, l'échiquier passe à droite et les commandes à gauche (le rail reste à gauche). */
+val LocalBoardRight = staticCompositionLocalOf { false }
 
 /** Règle unique : la fenêtre est nettement plus large que haute (tablette ou téléphone en paysage). */
 fun isTwoPane(width: Dp, height: Dp): Boolean = width > height * 1.15f
