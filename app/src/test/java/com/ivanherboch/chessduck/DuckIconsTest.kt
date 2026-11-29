@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.SportsEsports as Rrounded_SportsE
 import androidx.compose.material.icons.rounded.SportsScore as Rrounded_SportsScore
 import androidx.compose.material.icons.rounded.StarOutline as Rrounded_StarOutline
 import androidx.compose.material.icons.rounded.SwapVert as Rrounded_SwapVert
+import androidx.compose.material.icons.rounded.SystemUpdate as Rrounded_SystemUpdate
 import androidx.compose.material.icons.rounded.Tune as Rrounded_Tune
 import androidx.compose.material.icons.rounded.Visibility as Rrounded_Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff as Rrounded_VisibilityOff
@@ -83,6 +84,7 @@ import com.ivanherboch.chessduck.ui.icons.SportsEsports
 import com.ivanherboch.chessduck.ui.icons.SportsScore
 import com.ivanherboch.chessduck.ui.icons.StarOutline
 import com.ivanherboch.chessduck.ui.icons.SwapVert
+import com.ivanherboch.chessduck.ui.icons.SystemUpdate
 import com.ivanherboch.chessduck.ui.icons.Tune
 import com.ivanherboch.chessduck.ui.icons.Undo
 import com.ivanherboch.chessduck.ui.icons.Visibility
@@ -154,6 +156,7 @@ class DuckIconsTest {
         check("rounded.SportsScore", Icons.Rounded.SportsScore, Icons.Rounded.Rrounded_SportsScore)
         check("rounded.StarOutline", Icons.Rounded.StarOutline, Icons.Rounded.Rrounded_StarOutline)
         check("rounded.SwapVert", Icons.Rounded.SwapVert, Icons.Rounded.Rrounded_SwapVert)
+        check("rounded.SystemUpdate", Icons.Rounded.SystemUpdate, Icons.Rounded.Rrounded_SystemUpdate)
         check("rounded.Tune", Icons.Rounded.Tune, Icons.Rounded.Rrounded_Tune)
         check("rounded.Visibility", Icons.Rounded.Visibility, Icons.Rounded.Rrounded_Visibility)
         check("rounded.VisibilityOff", Icons.Rounded.VisibilityOff, Icons.Rounded.Rrounded_VisibilityOff)

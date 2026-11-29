@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.ivanherboch.chessduck.ui.icons.Download
+import com.ivanherboch.chessduck.ui.icons.SystemUpdate
 import com.ivanherboch.chessduck.ui.icons.Folder
 import androidx.compose.foundation.layout.IntrinsicSize
 import com.ivanherboch.chessduck.ui.icons.Replay
@@ -225,9 +226,10 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
     val newer = st.updateAvailable.takeIf { AppUpdates.isNewer(it, updates.currentVersion) }
     // Les Paramètres ouverts, la nouvelle version est vue : la pastille de l'icône s'efface.
     LaunchedEffect(newer) { if (newer != null && newer != st.updateSeen) prefs.setUpdateSeen(newer) }
+    // Ordre : le mode enfant (il change toute l'application), qui joue, comment se passe la partie, à quoi elle
+    // ressemble, ce qu'on entend ; puis la progression et sa sauvegarde, les mises à jour et, tout en bas, l'à-propos.
     DuckSheet("Paramètres", onClose) {
         if (newer != null) UpdateBanner(newer, checking, checkNow)
-        // Le mode enfant change toute l'application : c'est le premier choix proposé.
         SectionTitle("Mode enfant")
         DuckButton(
             "Activer le mode enfant", { onClose(); scope.launch { prefs.setKidMode(true) } }, Modifier.fillMaxWidth(),
@@ -238,20 +240,12 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
                 "animations qui montrent comment chaque pièce bouge, sans ordinateur ni historique.",
             color = c.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp),
         )
-        VoiceSwitch(
-            "Voix en mode enfant", "Lit chaque façon de bouger au moment où l'enfant la voit, une seule fois. Rien n'est lu pendant les parties.",
-            st.kidNarration, voice,
-        ) { v -> scope.launch { prefs.setKidNarration(v) } }
 
-        SectionTitle("Mode d'affichage")
-        DuckSegmentedRow(listOf("Système", "Jour", "Nuit"), st.themeMode, { i -> scope.launch { prefs.setThemeMode(i) } }, Modifier.fillMaxWidth())
-        SwitchRow(
-            "Échiquier à droite (gaucher)",
-            "En paysage, l'échiquier passe à droite et les boutons à gauche, sous le pouce gauche. Dans tous les modes.",
-            st.boardRight,
-        ) { v -> scope.launch { prefs.setBoardRight(v) } }
+        SectionTitle("Joueurs")
+        PseudoField("Pseudo du joueur", st.pseudo, "Joueur") { v -> scope.launch { prefs.setPseudo(v) } }
+        PseudoField("Pseudo du joueur 2 (mode 2 joueurs)", st.pseudo2, "Joueur 2") { v -> scope.launch { prefs.setPseudo2(v) } }
 
-        SectionTitle("Aides pendant le jeu")
+        SectionTitle("Pendant la partie")
         SwitchRow("Afficher les coordonnées", "Lettres a–h et chiffres 1–8 sur l'échiquier. Masquez-les pour vous entraîner à la notation.", st.coords) { v ->
             scope.launch { prefs.setCoords(v) }
         }
@@ -259,29 +253,14 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
             scope.launch { prefs.setConfirmActions(v) }
         }
 
-        SectionTitle("Audio, voix et retours")
-        SwitchRow("Bruit des pièces", "Petit bruit de bois quand une pièce se pose.", st.sound) { v -> scope.launch { prefs.setSound(v) } }
-        SwitchRow("Vibrations", "Retour haptique au toucher, aux erreurs et aux réussites.", st.haptics) { v -> scope.launch { prefs.setHaptics(v) } }
-        VoiceSwitch("Lecture vocale des leçons", "L'Académie lit à voix haute les commentaires de Comprendre.", st.narration, voice) { v ->
-            scope.launch { prefs.setNarration(v) }
-        }
-        if (voice == false) {
-            DuckButton(
-                "Installer une voix française",
-                { runCatching { context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
-                Modifier.fillMaxWidth(), variant = ButtonVariant.OUTLINED,
-            )
-        }
-
-        SectionTitle("Joueurs")
-        PseudoField("Pseudo du joueur", st.pseudo, "Joueur") { v -> scope.launch { prefs.setPseudo(v) } }
-        PseudoField("Pseudo du joueur 2 (mode 2 joueurs)", st.pseudo2, "Joueur 2") { v -> scope.launch { prefs.setPseudo2(v) } }
-        Text(
-            "Votre ELO : ${st.elo}. Un seul niveau pour tout ChessDuck : il évolue avec vos problèmes (au premier essai de " +
-                "chacun) et vos parties classées contre l'Ordinateur (formule FIDE, K = 32). Il sert à « Mon niveau » dans les Problèmes.",
-            color = c.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp),
-        )
-
+        // Apparence : thème et disposition, puis les deux choix de couleurs, à la suite.
+        SectionTitle("Affichage")
+        DuckSegmentedRow(listOf("Système", "Jour", "Nuit"), st.themeMode, { i -> scope.launch { prefs.setThemeMode(i) } }, Modifier.fillMaxWidth())
+        SwitchRow(
+            "Échiquier à droite (gaucher)",
+            "En paysage, l'échiquier passe à droite et les boutons à gauche, sous le pouce gauche. Dans tous les modes.",
+            st.boardRight,
+        ) { v -> scope.launch { prefs.setBoardRight(v) } }
         SectionTitle("Couleurs de l'application")
         Column(Modifier.selectableGroup()) {
             for (palette in DuckPalette.entries) {
@@ -291,31 +270,37 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
         SectionTitle("Couleurs de l'échiquier")
         BoardThemePicker(BoardTheme.of(st.boardTheme)) { t -> scope.launch { prefs.setBoardTheme(t.ordinal) } }
 
-        SectionTitle("À propos")
-        Text("Version $version", color = c.text, style = MaterialTheme.typography.titleSmall)
-        DuckButton(
-            if (checking) "Recherche en cours…" else "Rechercher une mise à jour", checkNow, Modifier.fillMaxWidth().padding(top = 6.dp),
-            enabled = !checking, variant = ButtonVariant.OUTLINED, icon = Icons.Rounded.Download,
-        )
-        updateMessage?.let { Text(it, color = c.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
-        SwitchRow(
-            "Rechercher les mises à jour chaque semaine",
-            "Au lancement, au plus une fois par semaine. ChessDuck lit seulement le numéro de la dernière version publiée sur GitHub ; rien n'est envoyé.",
-            st.autoUpdateCheck,
-        ) { v -> scope.launch { prefs.setAutoUpdateCheck(v) } }
-        Text(
-            "ChessDuck fonctionne hors-ligne : seule la recherche de mise à jour contacte GitHub. Moteur : Stockfish 11 (GPLv3). Problèmes : base ouverte Lichess (CC0). " +
-                "Pièces : série classique de Cburnett et pièce féerique Girafe, Wikimedia Commons (CC BY-SA 3.0). " +
-                "Icônes : Material Icons (Apache 2.0). Police du mode enfant : Fredoka (OFL).",
-            color = c.muted, style = MaterialTheme.typography.bodySmall,
-        )
+        // Tout ce qui s'entend ou se sent ; les deux voix ensemble, au-dessus du bouton qui en installe une.
+        SectionTitle("Son, voix et vibrations")
+        SwitchRow("Bruit des pièces", "Petit bruit de bois quand une pièce se pose.", st.sound) { v -> scope.launch { prefs.setSound(v) } }
+        SwitchRow("Vibrations", "Retour haptique au toucher, aux erreurs et aux réussites.", st.haptics) { v -> scope.launch { prefs.setHaptics(v) } }
+        VoiceSwitch("Lecture vocale des leçons", "L'Académie lit à voix haute les commentaires de Comprendre.", st.narration, voice) { v ->
+            scope.launch { prefs.setNarration(v) }
+        }
+        VoiceSwitch(
+            "Voix en mode enfant", "Lit chaque façon de bouger au moment où l'enfant la voit, une seule fois. Rien n'est lu pendant les parties.",
+            st.kidNarration, voice,
+        ) { v -> scope.launch { prefs.setKidNarration(v) } }
+        if (voice == false) {
+            DuckButton(
+                "Installer une voix française",
+                { runCatching { context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+                Modifier.fillMaxWidth(), variant = ButtonVariant.OUTLINED,
+            )
+        }
 
         // Sauvegarde Android : la base des problèmes (plus de 25 Mo) en est exclue ; ce fichier garde toute la progression.
-        SectionTitle("Sauvegarde hors-ligne")
+        // La réinitialisation, irréversible, ferme la section, à l'écart des réglages courants.
+        SectionTitle("Progression et sauvegarde")
         Text(
-            "Un fichier qui garde toute votre progression : leçons, problèmes, parties, tests, ELO et réglages. " +
-                "Pour changer de téléphone ou réinstaller sans rien perdre.",
+            "Votre ELO : ${st.elo}. Un seul niveau pour tout ChessDuck : il évolue avec vos problèmes (au premier essai de " +
+                "chacun) et vos parties classées contre l'Ordinateur (formule FIDE, K = 32). Il sert à « Mon niveau » dans les Problèmes.",
             color = c.muted, style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            "Le fichier de sauvegarde garde toute votre progression : leçons, problèmes, parties, tests, ELO et réglages. " +
+                "Pour changer de téléphone ou réinstaller sans rien perdre.",
+            color = c.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp),
         )
         DuckButton(
             "Exporter ma progression", { backupStatus = null; exportLauncher.launch("chessduck-sauvegarde-${java.time.LocalDate.now()}.json") },
@@ -326,14 +311,31 @@ fun SettingsSheet(prefs: SettingsRepository, narrator: Narrator, scope: Coroutin
             Modifier.fillMaxWidth().padding(top = 6.dp), enabled = backup != null, variant = ButtonVariant.OUTLINED, icon = Icons.Rounded.Folder,
         )
         backupStatus?.let { Text(it, color = c.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
-
-        // Action irréversible : tout en bas, à l'écart des réglages courants.
-        SectionTitle("Réinitialisation")
         DuckButton(
-            "Réinitialiser mon ELO", { resetElo = true }, Modifier.fillMaxWidth(),
+            "Réinitialiser mon ELO", { resetElo = true }, Modifier.fillMaxWidth().padding(top = 6.dp),
             enabled = st.elo != DEFAULT_ELO, variant = ButtonVariant.OUTLINED, icon = Icons.Rounded.Replay,
         )
 
+        SectionTitle("Mises à jour")
+        Text("Version installée : $version", color = c.text, style = MaterialTheme.typography.titleSmall)
+        DuckButton(
+            if (checking) "Recherche en cours…" else "Rechercher une mise à jour", checkNow, Modifier.fillMaxWidth().padding(top = 6.dp),
+            enabled = !checking, variant = ButtonVariant.OUTLINED, icon = Icons.Rounded.SystemUpdate,
+        )
+        updateMessage?.let { Text(it, color = c.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
+        SwitchRow(
+            "Rechercher les mises à jour chaque semaine",
+            "Au lancement, au plus une fois par semaine. ChessDuck lit seulement le numéro de la dernière version publiée sur GitHub ; rien n'est envoyé.",
+            st.autoUpdateCheck,
+        ) { v -> scope.launch { prefs.setAutoUpdateCheck(v) } }
+
+        SectionTitle("À propos")
+        Text(
+            "ChessDuck fonctionne hors-ligne : seule la recherche de mise à jour contacte GitHub. Moteur : Stockfish 11 (GPLv3). Problèmes : base ouverte Lichess (CC0). " +
+                "Pièces : série classique de Cburnett et pièce féerique Girafe, Wikimedia Commons (CC BY-SA 3.0). " +
+                "Icônes : Material Icons (Apache 2.0). Police du mode enfant : Fredoka (OFL).",
+            color = c.muted, style = MaterialTheme.typography.bodySmall,
+        )
         Text(
             "© Ivan Herboch, 2026 · v$version", color = c.muted, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
@@ -448,7 +450,7 @@ private fun UpdateBanner(version: String, checking: Boolean, onSee: () -> Unit) 
             "ChessDuck $version est disponible", color = c.text, style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
-        DuckButton(if (checking) "…" else "Voir", onSee, enabled = !checking, accent = c.green, filled = true, icon = Icons.Rounded.Download)
+        DuckButton(if (checking) "…" else "Voir", onSee, enabled = !checking, accent = c.green, filled = true, icon = Icons.Rounded.SystemUpdate)
     }
 }
 

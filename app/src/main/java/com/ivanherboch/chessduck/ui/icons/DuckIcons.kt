@@ -507,6 +507,16 @@ val Icons.Rounded.SwapVert: ImageVector
         )
     }.also { _rounded_SwapVert = it }
 
+private var _rounded_SystemUpdate: ImageVector? = null
+
+val Icons.Rounded.SystemUpdate: ImageVector
+    get() = _rounded_SystemUpdate ?: materialIcon(name = "Rounded.SystemUpdate", autoMirror = false) {
+        addPath(
+            addPathNodes("M17,1.01 L7,1 c-1.1,0 -2,0.9 -2,2 v18 c0,1.1 0.9,2 2,2 h10 c1.1,0 2,-0.9 2,-2 L19,3 c0,-1.1 -0.9,-1.99 -2,-1.99 Z M17,19 L7,19 L7,5 h10 v14 Z M14.79,13 L13,13 L13,9 c0,-0.55 -0.45,-1 -1,-1 s-1,0.45 -1,1 v4 L9.21,13 c-0.45,0 -0.67,0.54 -0.35,0.85 l2.79,2.79 c0.2,0.2 0.51,0.2 0.71,0 l2.79,-2.79 c0.31,-0.31 0.09,-0.85 -0.36,-0.85 Z"),
+            pathFillType = PathFillType.NonZero, fill = SolidColor(Color.Black), fillAlpha = 1.0f,
+        )
+    }.also { _rounded_SystemUpdate = it }
+
 private var _rounded_Tune: ImageVector? = null
 
 val Icons.Rounded.Tune: ImageVector

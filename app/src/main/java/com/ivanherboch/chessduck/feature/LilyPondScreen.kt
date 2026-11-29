@@ -193,7 +193,8 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
     var frogFrom by rememberSaveable { mutableIntStateOf(-1) }
     val waves = rememberInfiniteTransition(label = "mare")
     val pulse = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "halo")
-    val bob = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flotte")
+    // Phase du balancement (0 à 1, en boucle) : l'enfoncement en découle (floatDepth), et les ondes du canard qui flotte aussi.
+    val bob = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(BOB_MS, easing = LinearEasing)), label = "flotte")
     val flow = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(FLOW_MS, easing = LinearEasing)), label = "reflets")
 
     val score = game.visitedCount
@@ -728,7 +729,9 @@ private fun DrawScope.drawHopShadow(pos: Offset, cell: Float, liftRatio: Float, 
  *    basse ; sous la ligne d'eau, on devine son corps par transparence.
  * Le chapeau ([hat] fleurs) se dandine pendant l'affolement ; au plongeon, les fleurs s'envolent et retombent flotter
  * autour du canard. [leafFlower] / [leafFlowerScale] : fleur encore sur la feuille (cueillette en cours).
- * [splash] : point de chute (voir [ploufCenter]).
+ * [splash] : point de chute (voir [ploufCenter]). Une fois remonté, le canard se balance en s'enfonçant un peu dans l'eau
+ * ([depth] : 0 au plus haut, 1 au plus bas ; voir [floatDepth]) : l'eau reste en place, c'est lui qui bouge, et chaque
+ * enfoncement fait partir une onde (voir [pondWaves]) et gonfle le bourrelet d'eau autour de lui.
  * Quelques dizaines de formes par image au plus, et seulement pendant la gerbe.
  */
 private fun DrawScope.drawPlouf(
@@ -740,7 +743,7 @@ private fun DrawScope.drawPlouf(
     pos: Offset,
     lift: Float,
     bobY: Float,
-    flow: Float,
+    depth: Float,
     word: TextLayoutResult,
     burst: Path,
     ghost: Paint,
@@ -758,6 +761,8 @@ private fun DrawScope.drawPlouf(
     val pi = PI.toFloat()
     // Le canard regarde à gauche par défaut : « bec vers le haut » change de sens de rotation quand il regarde à droite.
     val side = if (g.facingRight) -1f else 1f
+    // Balancement de la flottaison : −1 au plus haut, 1 au plus enfoncé.
+    val dip = (depth - 0.5f) * 2f * ploufFloat(e)
 
     // 1. Le nénuphar tangue, puis s'enfonce en laissant remonter quelques bulles.
     val ls = span(e, 0.06f, 0.34f)
@@ -807,9 +812,9 @@ private fun DrawScope.drawPlouf(
             dy = deep * (1f - (1f - v) * (1f - v))
             beakUp = -30f + 10f * v
         }
-        else -> { // remontée amortie, puis flottaison penaude
+        else -> { // remontée amortie, puis flottaison penaude : il se balance en s'enfonçant un peu
             val k = span(e, 0.4f, 1f)
-            dy = rest + (deep - rest) * exp(-4f * k) * cos(2.5f * pi * k)
+            dy = rest + (deep - rest) * exp(-4f * k) * cos(2.5f * pi * k) + 0.035f * dip
             beakUp = -12f - 8f * (1f - k) * exp(-3f * k) * cos(4f * pi * k)
         }
     }
@@ -821,8 +826,9 @@ private fun DrawScope.drawPlouf(
         else -> DuckPose.SURPRISED
     }
     if (pose == DuckPose.JUMP || pose == DuckPose.LAND) squash = 1f
-    val wl = home.y + cell * 0.21f + bobY // ligne d'eau au pied du canard
-    val anchor = Offset(pos.x + jitter * cell, pos.y + cell * 0.21f - lift + bobY + dy * cell)
+    val wl = splash.y // ligne d'eau au pied du canard : immobile, c'est le canard qui s'enfonce et remonte
+    // Sur sa feuille, il suit encore le léger balancement du jeu, qui s'efface pendant l'affolement.
+    val anchor = Offset(pos.x + jitter * cell, pos.y + cell * 0.21f - lift + bobY * (1f - span(e, 0f, 0.12f)) + dy * cell)
     val surface = Offset(anchor.x, wl)
     val inWater = e >= PLOUF_IMPACT
 
@@ -841,7 +847,7 @@ private fun DrawScope.drawPlouf(
     // entre les deux moitiés d'un bourrelet d'eau (l'arrière derrière lui, l'avant devant), épais au milieu et effilé
     // aux bouts, qui respire doucement.
     if (inWater) {
-        val ringW = unit * 1.2f * (1f + 0.35f * (1f - span(e, PLOUF_IMPACT, 0.55f)) + 0.04f * sin(flow * 12f * pi))
+        val ringW = unit * 1.2f * (1f + 0.35f * (1f - span(e, PLOUF_IMPACT, 0.55f)) + 0.06f * dip)
         val ringH = unit * 0.24f
         val ringTL = Offset(anchor.x + side * unit * 0.04f - ringW / 2f, wl - ringH / 2f)
         drawPath(waterLip(ringTL, Size(ringW, ringH), front = false), Color.White, alpha = 0.5f)
@@ -851,7 +857,8 @@ private fun DrawScope.drawPlouf(
             drawContext.canvas.restore()
         }
         clipRect(bottom = wl) { drawDuckling(sprites, pose, anchor, unit, g.facingRight, tilt, squash, 0f) }
-        drawPath(waterLip(ringTL, Size(ringW, ringH), front = true), Color.White, alpha = 0.92f)
+        val lipH = ringH * (1f + 0.15f * dip)
+        drawPath(waterLip(Offset(ringTL.x, wl - lipH / 2f), Size(ringW, lipH), front = true), Color.White, alpha = 0.92f)
     } else {
         val fall = hatFall(g.flowers, hatSway, (cell * 0.03f - anchor.y) / unit, hatDir)
         drawDuckling(sprites, pose, anchor, unit, g.facingRight, tilt, squash, 0f, hat, hatSway, hatBounce, fall)
@@ -1418,12 +1425,12 @@ private fun PondBoard(
     remember(duckSprites) { duckSprites.forEach { it.asAndroidBitmap().setHasMipMap(true); it.prepareToDraw() } }
     val measurer = rememberTextMeasurer()
     Box(modifier) {
-        // Les ondes du moment : feuille quittée qui coule, plouf ([flow] en plus : le canard qui flotte fait onduler l'eau).
+        // Les ondes du moment : feuille quittée qui coule, plouf (et, après lui, celles du canard qui s'enfonce en flottant).
         // Les animations ne sont lues que si elles jouent : au repos, les couches de l'eau et des nénuphars restent figées.
         fun DrawScope.liveWaves(g: LilyPondState, cell: Float, calm: Boolean): List<PondWave> {
             val plouf = g.finished && !g.wonAll
             val e = if (plouf) endFx.value else -1f
-            return pondWaves(g, cell, size, if (g.lastFrom >= 0) sink.value else 1f, e, if (calm && plouf && e > PLOUF_IMPACT) flow.value else null)
+            return pondWaves(g, cell, size, if (g.lastFrom >= 0) sink.value else 1f, e, if (calm && plouf && e > PLOUF_IMPACT) bob.value else null)
         }
         // Couche fixe : l'eau et son damier discret (la géométrie des sauts en L se lit d'un coup d'œil).
         Spacer(
@@ -1543,7 +1550,8 @@ private fun PondBoard(
                     val pos = from + (home - from) * t
                     val lift = if (from != home) sin(PI * t).toFloat() * cell * 0.5f else 0f
                     val unit = cell * 0.74f
-                    val bobY = (bob.value - 0.5f) * cell * 0.035f
+                    val depth = floatDepth(bob.value)
+                    val bobY = (depth - 0.5f) * cell * 0.035f
                     // Chapeau à fleurs : la fleur en cours de cueillette n'y est pas encore ; elle s'y pose à PICK_LAND.
                     val pk = pick.value
                     val picking = g.hasFlower(g.duckSq) && pk < 1f
@@ -1577,7 +1585,7 @@ private fun PondBoard(
                     // Le chapeau penche vers l'arrière pendant le saut et se dandine doucement au repos ; près du haut de la
                     // mare, il se couche du côté où il y a de la place (vers la queue de préférence).
                     val mirror = if (g.facingRight) -1f else 1f
-                    val sway = if (plouf) 0f else 6f * sin(PI * t).toFloat() * (if (from != home) 1f else 0f) + (bob.value - 0.5f) * 5f
+                    val sway = if (plouf) 0f else 6f * sin(PI * t).toFloat() * (if (from != home) 1f else 0f) + (depth - 0.5f) * 5f
                     val hatDir = if ((if (mirror > 0f) size.width - anchor.x else anchor.x) >= cell * 1.5f) 1f else -1f
                     val fall = hatFall(g.flowers, sway, (cell * 0.03f - anchor.y) / unit, hatDir)
                     // Pose du moment : saut (étiré), atterrissage (écrasé), fleur posée sur le chapeau ou tour parfait
@@ -1592,7 +1600,7 @@ private fun PondBoard(
                         else -> DuckPose.STANDARD
                     }
                     if (plouf) {
-                        drawPlouf(g, e, cell, home, homeR, pos, lift, bobY, flow.value, word, burst, ghost, hat, hatBounce, hatDir, leafFlower, leafFlowerScale, stolen, duckSprites, pose, ploufCenter(g.duckSq, cell))
+                        drawPlouf(g, e, cell, home, homeR, pos, lift, bobY, depth, word, burst, ghost, hat, hatBounce, hatDir, leafFlower, leafFlowerScale, stolen, duckSprites, pose, ploufCenter(g.duckSq, cell))
                         // La voleuse passe devant tout le monde ; tournée finie, elle se repose chez elle, coiffée du chapeau.
                         if (thief != null) {
                             if (st < 1f) drawFrogThief(cell, frogHome, thief.first, st, bobY)

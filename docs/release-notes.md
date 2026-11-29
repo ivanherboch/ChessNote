@@ -1,3 +1,13 @@
+## ChessDuck 4.10.2 — Paramètres réorganisés
+
+APK Android signé, hors-ligne (seule la recherche de mise à jour contacte GitHub) ; Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64.
+
+- Paramètres réorganisés, du plus courant au plus rare : Mode enfant, Joueurs, Pendant la partie, Affichage, Couleurs de l'application, Couleurs de l'échiquier, Son, voix et vibrations, Progression et sauvegarde, Mises à jour, À propos.
+- Les deux voix (leçons et mode enfant) sont réunies dans « Son, voix et vibrations », juste au-dessus du bouton qui installe une voix française.
+- Votre ELO, l'export et l'import de la progression et la réinitialisation de l'ELO sont regroupés dans « Progression et sauvegarde ».
+- La recherche de mise à jour a sa propre section, avec une icône de mise à jour du téléphone (au lieu de celle du téléchargement).
+- Petites finitions graphiques.
+
 ## ChessDuck 4.10.1 — finitions
 
 APK Android signé, hors-ligne (seule la recherche de mise à jour contacte GitHub) ; Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64.

@@ -1643,6 +1643,9 @@ class ViewModelsTest {
             vm.nextVision()
         }
         assertTrue(kinds.size > 1)
+        // La génération de l'exercice de notation tourne sur Dispatchers.Default : on attend sa fin avant celle du test
+        // (sinon elle reprend sur le fil principal du test suivant, déjà remis à zéro, et le fait échouer).
+        vm.viewModelScope.coroutineContext.job.cancelAndJoin()
     }
 
     /**

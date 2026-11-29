@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import com.ivanherboch.chessduck.feature.LilyPondState
 import com.ivanherboch.chessduck.feature.PondWave
+import com.ivanherboch.chessduck.feature.floatDepth
 import com.ivanherboch.chessduck.feature.leafCenter
 import com.ivanherboch.chessduck.feature.padSway
 import com.ivanherboch.chessduck.feature.pondWaves
@@ -148,8 +149,14 @@ class LilyPondTest {
             assertTrue(end.all { it.power < 0.001f })
         }
         assertNull(padSway(pondWaves(g, cell, area, sink = 1f, e = 1f), leafCenter(28, cell), cell))
-        val calm = pondWaves(g, cell, area, sink = 1f, e = 1f, flow = 0.03f)
-        assertTrue(calm.isNotEmpty() && calm.all { it.power < 0.6f })
+        // Le canard qui flotte : une onde douce part de lui chaque fois qu'il s'enfonce (au plus bas à mi-balancement).
+        assertEquals(1f, floatDepth(0.5f), 1e-6f)
+        assertEquals(0f, floatDepth(0f), 1e-6f)
+        val low = pondWaves(g, cell, area, sink = 1f, e = 1f, bob = 0.5f).single()
+        assertTrue(low.age < 0.3f && low.power < 0.6f) // elle vient de partir, quand il touche le fond
+        val high = pondWaves(g, cell, area, sink = 1f, e = 1f, bob = 0.9f)
+        assertTrue(high.isEmpty() || high.single().age > 1f) // au plus haut : la précédente s'est éloignée
+        assertTrue(pondWaves(g, cell, area, sink = 1f, e = 0.5f, bob = 0.5f).none { it.seed == 300 }) // pas pendant la remontée
         // Feuille quittée qui coule : son onde s'éteint avec elle.
         val jump = LilyPondState(37, 1L shl 27, lastFrom = 27)
         assertTrue(pondWaves(jump, cell, area, sink = 0.4f, e = -1f).size == 1)

@@ -19,10 +19,23 @@ import kotlin.math.sqrt
  * onde sont en cases (côté d'une case = 1), ses durées en secondes ; « px » : pixels de la mare.
  */
 
-/** Durées des animations (ms) : feuille qui coule, « Plouf ! » final, reflets qui glissent sur l'eau (en boucle). */
+/**
+ * Durées des animations (ms) : feuille qui coule, « Plouf ! » final, reflets qui glissent sur l'eau (en boucle) et
+ * balancement du canard qui flotte (en boucle : il s'enfonce un peu, puis remonte).
+ */
 internal const val SINK_MS = 760
 internal const val PLOUF_MS = 2400
 internal const val FLOW_MS = 7000
+internal const val BOB_MS = 3000
+
+/** Enfoncement du canard dans son balancement ([phase] : 0 à 1 sur [BOB_MS]) : 0 au plus haut, 1 au plus bas (mi-cycle). */
+internal fun floatDepth(phase: Float) = 0.5f - 0.5f * cos(2f * PI.toFloat() * phase)
+
+/** Moment du balancement où l'onde part : le canard descend et repousse l'eau ; elle s'élargit quand il touche le fond. */
+private const val DIP_WAVE_AT = 0.44f
+
+/** Part du balancement dans la flottaison après le plouf (0 à 1) : il s'installe quand le canard a fini de remonter. */
+internal fun ploufFloat(e: Float) = span(e, 0.55f, 0.85f)
 
 /** Instant du plongeon dans la chronologie du « Plouf ! » (0 à 1) : gerbe, mot et bruitage partent ensemble. */
 internal const val PLOUF_IMPACT = 0.3f
@@ -173,19 +186,16 @@ private fun smooth(x: Float) = x * x * (3f - 2f * x)
 /** Âge (s) d'une onde partie à l'instant [from] du plouf, à l'instant [e]. */
 private fun ploufAge(e: Float, from: Float) = (e - from) * PLOUF_MS / 1000f
 
-/** Moments (fraction de la boucle des reflets) où le canard qui flotte fait onduler l'eau : irréguliers, comme lui. */
-private val CALM_AT = floatArrayOf(0.02f, 0.19f, 0.33f, 0.51f, 0.66f, 0.84f)
-
 /**
  * Les ondes de la mare à cet instant :
  * - le nénuphar quitté qui coule ([sink] : 0 à 1) fait une onde moyenne ;
  * - au plouf ([e] : avancement, négatif hors plouf), le plongeon du canard fait une grande onde, et chaque goutte de
  *   la gerbe et chaque fleur du chapeau qui retombe sur l'eau fait la sienne ; toutes s'éteignent avant la fin du plouf,
  *   rien ne reste figé en pleine vague ;
- * - ensuite, avec [flow] (boucle des reflets, 0 à 1), le canard qui flotte fait de temps en temps onduler l'eau autour
- *   de lui. Sans [flow], seulement les ondes passagères (celles qui bercent les nénuphars).
+ * - ensuite, avec [bob] (phase du balancement du canard qui flotte, 0 à 1 sur [BOB_MS]), chaque fois qu'il s'enfonce
+ *   un peu, une onde douce part de lui. Sans [bob], seulement les ondes passagères (celles qui bercent les nénuphars).
  */
-internal fun pondWaves(g: LilyPondState, cell: Float, area: Size, sink: Float, e: Float, flow: Float? = null): List<PondWave> {
+internal fun pondWaves(g: LilyPondState, cell: Float, area: Size, sink: Float, e: Float, bob: Float? = null): List<PondWave> {
     val out = ArrayList<PondWave>()
     if (g.lastFrom >= 0 && sink < 1f) {
         val k = span(sink, 0.1f, 1f)
@@ -207,12 +217,10 @@ internal fun pondWaves(g: LilyPondState, cell: Float, area: Size, sink: Float, e
             if (e > land) out += PondWave(ploufFlowerAt(i, g.flowers, splash, cell, area, 0f), ploufAge(e, land), 0.5f * fade, 0.4f, 0.14f, 200 + i)
         }
     }
-    if (flow != null) {
-        val calm = span(e, 0.45f, 0.65f)
-        if (calm > 0f) for (i in CALM_AT.indices) {
-            val age = ((flow - CALM_AT[i] + 1f) % 1f) * FLOW_MS / 1000f
-            if (age < 1.8f) out += PondWave(splash, age, calm * (0.4f + 0.15f * noise(i, 71)), 0.55f, 0.32f, 300 + i)
-        }
+    if (bob != null) {
+        val calm = ploufFloat(e)
+        val age = ((bob - DIP_WAVE_AT + 1f) % 1f) * BOB_MS / 1000f
+        if (calm > 0f && age < 2.2f) out += PondWave(splash, age, 0.55f * calm, 0.4f, 0.3f, 300)
     }
     return out
 }

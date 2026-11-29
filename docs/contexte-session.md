@@ -12,7 +12,7 @@ Lis-le en entier avant toute modification, puis applique les conventions décrit
 - **Dépôt** : `ivanherboch/ChessNote` (le dépôt garde ce nom ; l'application, elle, s'appelle ChessDuck).
 - **Branche de travail** : `claude/chessduck-android-app-wcikw1` (c'est aussi la branche par défaut du dépôt).
   Toujours commiter et pousser sur cette branche. **Ne jamais créer de pull request** sauf demande explicite.
-- **Version actuelle** : `4.10.1` (`versionCode = 138`), publiée en release GitHub `v4.10.1`.
+- **Version actuelle** : `4.10.2` (`versionCode = 139`), publiée en release GitHub `v4.10.2`.
 - **Langue** : toute l'interface, les commentaires, la KDoc, les messages de commit et les notes de version sont **en français**.
 - Le propriétaire est l'auteur de l'application : mention « © Ivan Herboch, 2026 » (À propos, images partagées).
 
@@ -28,7 +28,7 @@ Lis-le en entier avant toute modification, puis applique les conventions décrit
 
 Téléphone : portrait, ou paysage compact (`LocalCompactHeight` : rail de navigation avec Paramètres, sans en-tête). Tablette : deux colonnes en paysage (échiquier à gauche, commandes à droite).
 
-**Sauvegarde** : `data/UserBackup.kt` (JSON, Paramètres > « Sauvegarde hors-ligne ») ; `chessduck.db` exclue de la
+**Sauvegarde** : `data/UserBackup.kt` (JSON, Paramètres > « Progression et sauvegarde ») ; `chessduck.db` exclue de la
 sauvegarde Android (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`).
 
 ---
@@ -246,6 +246,7 @@ Toute évolution du schéma : nouvelle version Room + migration + mise à jour d
 - **4.9.0** : finitions graphiques (images fournies par l'utilisateur, `res/drawable-nodpi/pond_duck_*.webp`, détourées ; enum `DuckPose`).
 - **4.10.0** : recherche de mise à jour (`data/AppUpdates.kt` : API GitHub `releases/latest`, `isNewer`, `parseRelease`, `notesOf` = 1re section des notes ; `weeklyUpdateCheck`), permission INTERNET (seul accès réseau), réglages `auto_update_check` / `last_update_check` / `update_available` / `update_seen`, bandeau + fenêtre dans les Paramètres, pastille « 1 » sur l'icône Paramètres ; le workflow de release joint aussi `ChessDuck.apk` (lien `releases/latest/download/ChessDuck.apk`). Tests `AppUpdatesTest`.
 - **4.10.1** : finitions graphiques (`feature/PondWaves.kt`, géométrie pure testée sur la JVM ; `feature/PondWater.kt`).
+- **4.10.2** : Paramètres réorganisés (Mode enfant, Joueurs, Pendant la partie, Affichage, Couleurs de l'application, Couleurs de l'échiquier, Son, voix et vibrations, Progression et sauvegarde, Mises à jour, À propos ; les deux voix ensemble ; l'ELO avec la sauvegarde et sa réinitialisation) ; icône `Icons.Rounded.SystemUpdate` (régénérée par `IconGeneratorTool`) pour la recherche de mise à jour et le bandeau ; finitions graphiques (`BOB_MS`, `floatDepth`).
 - **3.3.5** : `AcademyViewModel.init` lance une recherche courte (démarrage du moteur) ; réfutation affichée : `onSquareTap` de l'échiquier = `resumeAtMiss` / `retryPractice` / `PuzzlesViewModel.retry`. Test d'écran `challengeCaptureByTaps` (leçon 9 en Défi, prise Qxd2 au toucher).
 - **3.3.4** : `EndgameTrainer` : analyse préparée (`prepare`/`prepared`, Deferred par FEN) pendant la réflexion de l'élève ; coup perdant si sous le seuil ET baisse ≥ `DROP_CP` (150) par rapport à la position d'avant ; `ENGINE_WAIT` 10 s, moteur muet = coup annulé ; pion perdu avec tour/dame contre roi seul = réussi. Outil `EndgameSfTool` (REVIEW_SF, FAMILY, TOTAL ; `--rerun`). Moteur du téléphone : Stockfish 11.
 - **3.3.3** : `open(..., guided = true)` depuis le catalogue et les suggestions ; `AcademyState.fromDrawer`/`drawerReturn` : `markFromDrawer()` (boutons de séance du tiroir) et `backToDrawer()` dans les `close*`, l'écran rouvre le tiroir.

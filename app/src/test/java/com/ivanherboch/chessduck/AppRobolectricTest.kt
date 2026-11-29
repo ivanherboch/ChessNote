@@ -1200,7 +1200,7 @@ class AppRobolectricTest {
         close(); settle(800); shot("4c_jeu_jour")
         // Mode enfant : écran épuré à deux joueurs, puis retour au Jeu Libre.
         rule.onNodeWithContentDescription("Paramètres").performClick(); settle(800); shot("5b_parametres_jour")
-        // Section « Couleurs de l'application » (sous les pseudos) : 5 palettes avec aperçu, puis les couleurs de l'échiquier.
+        // Section « Couleurs de l'application » (après l'affichage) : 5 palettes avec aperçu, puis les couleurs de l'échiquier.
         rule.onNodeWithText("Bleu-Orange").performScrollTo(); settle(600); shot("5c_palettes_jour")
         rule.onNodeWithText("Réinitialiser mon ELO").performScrollTo(); settle(600); shot("5e_parametres_bas")
         // Mise à jour : bouton à la demande et recherche hebdomadaire (désactivée par défaut), sans réseau dans le test.

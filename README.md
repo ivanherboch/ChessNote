@@ -14,11 +14,11 @@ Coroutines et Stockfish embarqué.
 
 Téléphone : portrait, ou paysage compact (rail de navigation, sans en-tête). Tablette : deux colonnes en paysage, échiquier à gauche et commandes à droite (inversés avec le réglage « Échiquier à droite (gaucher) »).
 
-**Sauvegarde** : Paramètres > « Sauvegarde hors-ligne » exporte toute la progression (leçons, problèmes, parties, tests, ELO,
+**Sauvegarde** : Paramètres > « Progression et sauvegarde » exporte toute la progression (leçons, problèmes, parties, tests, ELO,
 réglages) dans un fichier JSON et la réimporte, sans réseau ni permission. La base des problèmes est exclue de la
 sauvegarde Android (plus de 25 Mo), qui garde ainsi les réglages.
 
-**Mises à jour** : l'application n'est pas sur le Play Store. Paramètres > À propos > « Rechercher une mise à jour »
+**Mises à jour** : l'application n'est pas sur le Play Store. Paramètres > Mises à jour > « Rechercher une mise à jour »
 compare la version installée à la dernière release GitHub et propose de télécharger l'APK (installation par-dessus,
 progression conservée) ; une recherche hebdomadaire peut être activée au même endroit (désactivée par défaut). Lien
 permanent vers la dernière version : https://github.com/ivanherboch/ChessNote/releases/latest/download/ChessDuck.apk
