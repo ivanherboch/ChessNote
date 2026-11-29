@@ -104,6 +104,25 @@ class LilyPondTest {
         for (n in 1..5) assertEquals(0f, com.ivanherboch.chessduck.feature.hatFall(n, 0f, -10f, 1f))
     }
 
+    /** Grenouille surfeuse : elle arrive avec la 5e fleur, puis suit le canard dans la case d'eau qu'il vient de quitter. */
+    @Test
+    fun theFrogFollowsOnceTheBouquetIsComplete() {
+        var s = LilyPondState(0, flowerMask = 0L)
+        val path = mutableListOf<Int>()
+        // Un parcours quelconque : on fleurit les 5 premières cases atteintes.
+        repeat(8) { s = s.jumpTo(s.legalJumps.first()); path += s.duckSq }
+        s = LilyPondState(0, flowerMask = path.take(5).fold(0L) { m, q -> m or (1L shl q) })
+        for ((i, q) in path.withIndex()) {
+            val before = s
+            s = s.jumpTo(q)
+            if (i < 4) assertEquals(-1, s.frogCell)
+            else {
+                assertEquals(before.duckSq, s.frogCell) // la case que le canard vient de quitter
+                assertTrue(s.isSunk(s.frogCell)) // c'est de l'eau
+            }
+        }
+    }
+
     @Test
     fun recordOnlyGoesUp() = runBlocking {
         val prefs = FakeSettings(Settings())

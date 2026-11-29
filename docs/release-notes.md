@@ -1,3 +1,9 @@
+## ChessDuck 4.8.3 — finitions
+
+APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).
+
+- Petites finitions graphiques et sonores.
+
 ## ChessDuck 4.8.2 — finitions
 
 APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).

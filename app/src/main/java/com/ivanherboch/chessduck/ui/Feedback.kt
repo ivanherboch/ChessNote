@@ -27,6 +27,7 @@ class Feedback(context: Context) : Closeable {
     private var splashId = 0
     private var winId = 0
     private var flowerId = 0
+    private var croakId = 0
     private val main = Handler(Looper.getMainLooper())
 
     /**
@@ -46,6 +47,7 @@ class Feedback(context: Context) : Closeable {
         splashId = p.load(appContext, R.raw.pond_splash, 1)
         winId = p.load(appContext, R.raw.pond_win, 1)
         flowerId = p.load(appContext, R.raw.pond_flower, 1)
+        croakId = p.load(appContext, R.raw.frog_croak, 1)
     }
 
     private fun play(id: Int, volume: Float, rate: Float = 1f) {
@@ -117,6 +119,11 @@ class Feedback(context: Context) : Closeable {
     fun pondFlower() {
         play(flowerId, 0.6f)
         buzz(VibrationEffect.createOneShot(12, 70))
+    }
+
+    /** « Croâ ! » de la grenouille surfeuse (arrivée, salto). */
+    fun frogCroak() {
+        play(croakId, 0.6f)
     }
 
     /** Nouveau record ou tour parfait : petit arpège joyeux. */

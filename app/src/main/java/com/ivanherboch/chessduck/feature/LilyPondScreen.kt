@@ -64,7 +64,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -111,6 +113,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
@@ -129,6 +132,11 @@ private const val PLOUF_IMPACT = 0.3f
 /** Cueillette d'une fleur (ms), et instant (0 à 1) où elle se pose sur le chapeau. */
 private const val PICK_MS = 700
 private const val PICK_LAND = 0.72f
+
+/** Grenouille surfeuse : arrivée (jaillit de l'eau), surf jusqu'à la nouvelle case d'eau et son départ après le saut. */
+private const val FROG_IN_MS = 900
+private const val SURF_MS = 900
+private const val SURF_DELAY_MS = 120L
 
 private val LilySaver = listSaver<LilyPondState, Long>(
     save = { listOf(it.duckSq.toLong(), it.sunkMask, it.lastFrom.toLong(), if (it.facingRight) 1L else 0L, it.flowerMask) },
@@ -173,6 +181,10 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
     val sink = remember { Animatable(1f) }
     val endFx = remember { Animatable(if (game.finished) 1f else 0f) }
     val pick = remember { Animatable(1f) }
+    val surf = remember { Animatable(1f) }
+    val frogIn = remember { Animatable(1f) }
+    // Case d'eau d'où la grenouille part surfer : celle que le canard avait quittée au saut précédent.
+    var frogFrom by rememberSaveable { mutableIntStateOf(-1) }
     val waves = rememberInfiniteTransition(label = "mare")
     val pulse = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "halo")
     val bob = waves.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flotte")
@@ -186,6 +198,8 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
         val next = game.jumpTo(to)
         if (next === game) return
         val crossed = bestAtStart > 0 && next.visitedCount == bestAtStart + 1
+        val frogHere = game.frogCell >= 0
+        frogFrom = game.lastFrom
         game = next
         fb?.pondJump()
         if (next.visitedCount > storedBest) scope.launch { withContext(NonCancellable) { prefs.setLilyBest(next.visitedCount) } }
@@ -200,10 +214,25 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
             fb?.pondFlower()
             pick.animateTo(1f, tween(PICK_MS, easing = LinearEasing))
         }
+        if (frogHere) scope.launch {
+            // La grenouille surfe sur la vague du nénuphar qui coule jusqu'à sa nouvelle case d'eau.
+            frogIn.snapTo(1f)
+            surf.snapTo(0f)
+            delay(SURF_DELAY_MS)
+            surf.animateTo(1f, tween(SURF_MS, easing = LinearEasing))
+        } else if (next.frogCell >= 0) scope.launch {
+            // Dernière fleur posée sur le chapeau : la grenouille jaillit de l'eau, derrière le canard.
+            frogIn.snapTo(0f)
+            delay((HOP_MS * 0.85f).toLong() + PICK_MS)
+            launch { delay((FROG_IN_MS * 0.62f).toLong()); fb?.frogCroak() }
+            frogIn.animateTo(1f, tween(FROG_IN_MS, easing = LinearEasing))
+        }
         if (next.finished) scope.launch {
             endFx.snapTo(0f)
             // La fin attend que la dernière fleur soit sur le chapeau.
             delay(HOP_MS.toLong() + if (picked) PICK_MS.toLong() else 0L)
+            // Salto de la grenouille à la fin de la partie, ponctué d'un « croâ ! ».
+            if (next.frogCell >= 0) launch { delay(if (next.wonAll) 500L else (PLOUF_MS * 0.62f).toLong()); fb?.frogCroak() }
             if (next.wonAll) {
                 fb?.pondRecord()
                 endFx.animateTo(1f, tween(2600, easing = LinearOutSlowInEasing))
@@ -220,7 +249,8 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
     fun restart() {
         game = LilyPondState.start()
         bestAtStart = max(storedBest, 0)
-        scope.launch { hop.snapTo(1f); sink.snapTo(1f); endFx.snapTo(0f); pick.snapTo(1f) }
+        frogFrom = -1
+        scope.launch { hop.snapTo(1f); sink.snapTo(1f); endFx.snapTo(0f); pick.snapTo(1f); surf.snapTo(1f); frogIn.snapTo(1f) }
     }
 
     // Une partie entamée et pas finie : on demande avant de la perdre (sinon, rien à perdre, on agit tout de suite).
@@ -233,7 +263,7 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
         // Mare encadrée d'herbe, comme l'échiquier du mode enfant dans son cadre.
         val frame = RoundedCornerShape(DuckRadius.Kid)
         Box(m.shadow(8.dp, frame).clip(frame).background(PondColors.grass).border(3.dp, PondColors.grassDark, frame).padding(6.dp)) {
-            PondBoard(game, hop, sink, endFx, pick, pulse, bob, flow, ::jump, Modifier.fillMaxSize().clip(RoundedCornerShape(DuckRadius.Kid - 6.dp)))
+            PondBoard(game, hop, sink, endFx, pick, surf, frogIn, frogFrom, pulse, bob, flow, ::jump, Modifier.fillMaxSize().clip(RoundedCornerShape(DuckRadius.Kid - 6.dp)))
         }
     }
     val header: @Composable (Float) -> Unit = { z ->
@@ -281,7 +311,11 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
                     game.finished -> "💦 " + LilyPondState.verdict(game)
                     score == 1 -> "Sautez en L, comme le cavalier, sur un nénuphar qui brille. Chaque nénuphar quitté coule ; cueillez les fleurs au passage !"
                     game.hasFlower(game.duckSq) ->
-                        if (game.flowers == 1) "🌸 Une jolie fleur pour votre chapeau !" else "🌸 Encore une fleur : ${game.flowers} sur le chapeau !"
+                        when (game.flowers) {
+                            1 -> "🌸 Une jolie fleur pour votre chapeau !"
+                            LilyPondState.FLOWER_COUNT -> "🐸 Bouquet complet ! Une grenouille surfeuse vous suit."
+                            else -> "🌸 Encore une fleur : ${game.flowers} sur le chapeau !"
+                        }
                     newRecord -> "Nouveau record ! Continuez, la mare est encore grande."
                     else -> "Choisissez bien : un nénuphar quitté coule pour de bon."
                 },
@@ -962,6 +996,249 @@ private fun DrawScope.drawPlouf(
     }
 }
 
+/** Tête de la grenouille : une large ellipse et deux bosses rondes pour les yeux, d'un seul tenant (sans couture). */
+private val FROG_HEAD: Path = Path().apply {
+    val head = Path().apply { addOval(Rect(-0.48f, -0.95f, 0.48f, -0.36f)) }
+    val eyes = Path().apply {
+        addOval(Rect(-0.42f, -1.08f, -0.02f, -0.68f))
+        addOval(Rect(0.02f, -1.08f, 0.42f, -0.68f))
+    }
+    op(head, eyes, PathOperation.Union)
+}
+private val FROG_SKIN = Brush.radialGradient(
+    0f to PondColors.frogLight, 0.55f to PondColors.frogMid, 1f to PondColors.frogDark, center = Offset(-0.18f, -0.9f), radius = 0.95f,
+)
+private val FROG_BODY = Brush.radialGradient(
+    0f to PondColors.frogLight, 0.6f to PondColors.frogMid, 1f to PondColors.frogDark, center = Offset(-0.1f, -0.5f), radius = 0.62f,
+)
+private val FROG_BELLY = Brush.radialGradient(
+    0f to PondColors.frogBelly, 1f to PondColors.frogBellyShade, center = Offset(-0.04f, -0.36f), radius = 0.3f,
+)
+
+/** Feuille morte qui sert de planche : ellipse pointue aux deux bouts, en unités de demi-longueur. */
+private val SURF_LEAF: Path = Path().apply {
+    moveTo(-1f, 0f)
+    cubicTo(-0.5f, -0.42f, 0.5f, -0.42f, 1f, 0f)
+    cubicTo(0.5f, 0.42f, -0.5f, 0.42f, -1f, 0f)
+    close()
+}
+private val SURF_BRUSH = Brush.verticalGradient(
+    0f to PondColors.boardLight, 1f to PondColors.boardDark, startY = -0.35f, endY = 0.35f,
+)
+
+/**
+ * Grenouille vectorisée (d'après un jouet en vinyle tout rond), vue de face et assise, pieds sur [base], haute de [size] :
+ * grosse tête aux yeux brillants posés sur le dessus, ventre et menton crème, joues roses, pattes palmées.
+ * [arms] : 0 bras le long du corps, 1 bras écartés (équilibre du surf, joie) ; [mouth] : 0 sourire, 1 bouche grande
+ * ouverte (« croâ ! ») ; [blink] : yeux fermés ; [squash] : écrasement vertical (élan, atterrissage).
+ */
+private fun DrawScope.drawFrog(base: Offset, size: Float, angle: Float, arms: Float, mouth: Float, blink: Boolean, squash: Float) {
+    withTransform({
+        translate(base.x, base.y)
+        rotate(angle, pivot = Offset.Zero)
+        scale(size, size * squash, pivot = Offset.Zero)
+    }) {
+        for (sx in floatArrayOf(-1f, 1f)) {
+            // Cuisse repliée et pied palmé, de chaque côté du corps.
+            drawOval(FROG_BODY, Offset(sx * 0.33f - 0.19f, -0.38f), Size(0.38f, 0.34f))
+            drawOval(PondColors.frogMid, Offset(sx * 0.42f - 0.14f, -0.1f), Size(0.28f, 0.11f))
+            drawCircle(PondColors.frogMid, 0.038f, Offset(sx * 0.55f, -0.08f))
+            drawCircle(PondColors.frogMid, 0.038f, Offset(sx * 0.57f, -0.03f))
+            drawCircle(PondColors.frogMid, 0.038f, Offset(sx * 0.53f, 0.01f))
+        }
+        drawOval(FROG_BODY, Offset(-0.31f, -0.6f), Size(0.62f, 0.58f))
+        drawOval(FROG_BELLY, Offset(-0.2f, -0.48f), Size(0.4f, 0.42f))
+        for (sx in floatArrayOf(-1f, 1f)) {
+            // Bras : le long du corps, ou écartés à l'horizontale, mains bien visibles de part et d'autre de la tête.
+            val shoulder = Offset(sx * 0.17f, -0.44f)
+            rotate(-sx * 100f * arms, pivot = shoulder) {
+                drawOval(FROG_BODY, Offset(shoulder.x - 0.065f, -0.46f), Size(0.13f, 0.4f))
+                drawOval(PondColors.frogMid, Offset(shoulder.x - 0.1f, -0.1f), Size(0.2f, 0.09f))
+                for (t in -1..1) drawCircle(PondColors.frogMid, 0.03f, Offset(shoulder.x + t * 0.075f, -0.015f + 0.012f * abs(t)))
+            }
+        }
+        drawPath(FROG_HEAD, FROG_SKIN)
+        rotate(-14f, pivot = Offset(-0.2f, -0.86f)) { drawOval(Color.White.copy(alpha = 0.22f), Offset(-0.36f, -0.9f), Size(0.32f, 0.11f)) }
+        drawOval(PondColors.frogBelly, Offset(-0.33f, -0.63f), Size(0.66f, 0.26f))
+        drawCircle(PondColors.cheek, 0.06f, Offset(-0.31f, -0.57f))
+        drawCircle(PondColors.cheek, 0.06f, Offset(0.31f, -0.57f))
+        drawCircle(PondColors.frogDark, 0.018f, Offset(-0.05f, -0.69f))
+        drawCircle(PondColors.frogDark, 0.018f, Offset(0.05f, -0.69f))
+        if (mouth > 0.05f) {
+            drawOval(PondColors.frogMouth, Offset(-0.03f - 0.12f * mouth, -0.6f), Size(0.06f + 0.24f * mouth, 0.02f + 0.15f * mouth))
+            drawOval(PondColors.frogTongue, Offset(-0.07f * mouth, -0.6f + 0.09f * mouth), Size(0.14f * mouth, 0.06f * mouth))
+        } else {
+            drawArc(PondColors.frogInk, 20f, 140f, false, Offset(-0.17f, -0.68f), Size(0.34f, 0.14f), style = Stroke(0.026f, cap = StrokeCap.Round))
+        }
+        for (sx in floatArrayOf(-1f, 1f)) {
+            val c = Offset(sx * 0.22f, -0.9f)
+            if (blink) {
+                drawArc(PondColors.frogInk, 20f, 140f, false, Offset(c.x - 0.11f, c.y - 0.06f), Size(0.22f, 0.1f), style = Stroke(0.03f, cap = StrokeCap.Round))
+            } else {
+                // Grand œil brillant, la pupille un peu vers le centre : elle regarde droit devant elle.
+                drawCircle(Color.White, 0.15f, c)
+                drawCircle(Color.Black.copy(alpha = 0.13f), 0.15f, c, style = Stroke(0.015f))
+                val pupil = c + Offset(-sx * 0.015f, 0.01f)
+                drawCircle(PondColors.eye, 0.11f, pupil)
+                drawCircle(Color.White, 0.042f, pupil + Offset(-0.04f, -0.035f))
+                drawCircle(Color.White, 0.018f, pupil + Offset(0.04f, 0.045f))
+            }
+        }
+    }
+}
+
+/** Planche de surf (feuille morte) centrée sur [c], longue de [length], orientée selon [heading] (degrés). */
+private fun DrawScope.drawSurfLeaf(c: Offset, length: Float, heading: Float) {
+    withTransform({
+        translate(c.x, c.y)
+        rotate(heading, pivot = Offset.Zero)
+        scale(length / 2f, length / 2f * 0.55f, pivot = Offset.Zero)
+    }) {
+        drawPath(SURF_LEAF, Color.Black, alpha = 0.18f)
+        withTransform({ translate(-0.03f, -0.08f) }) {
+            drawPath(SURF_LEAF, SURF_BRUSH)
+            drawPath(SURF_LEAF, PondColors.boardVein, alpha = 0.6f, style = Stroke(0.05f))
+            drawLine(PondColors.boardVein, Offset(-0.85f, 0f), Offset(0.85f, 0f), strokeWidth = 0.05f, alpha = 0.7f)
+            for (k in -2..2) if (k != 0) {
+                val x = k * 0.3f
+                drawLine(PondColors.boardVein, Offset(x, 0f), Offset(x + 0.18f, -0.2f), strokeWidth = 0.035f, alpha = 0.5f)
+                drawLine(PondColors.boardVein, Offset(x, 0f), Offset(x + 0.18f, 0.2f), strokeWidth = 0.035f, alpha = 0.5f)
+            }
+        }
+    }
+}
+
+/**
+ * La grenouille surfeuse, arrivée avec la 5e fleur. Au repos, elle est assise sur sa feuille morte dans la case d'eau
+ * que le canard vient de quitter ([at]) ; elle flotte, cligne des yeux de temps en temps. À chaque saut du canard
+ * ([surf] : 0 à 1), elle se lève, bras écartés, et surfe sur la vague du nénuphar qui coule, de son ancienne case
+ * ([from]) jusqu'à la nouvelle, avec une crête d'écume derrière elle et un sillage. Elle jaillit de l'eau en tournoyant
+ * à son arrivée ([enter]) et fait un salto à la fin de la partie ([salto]), puis rit ou se réjouit ([cheer]).
+ */
+private fun DrawScope.drawFrogScene(
+    cell: Float,
+    at: Int,
+    from: Int,
+    surf: Float,
+    enter: Float,
+    salto: Float,
+    cheer: Float,
+    bobY: Float,
+    flow: Float,
+    e: Float,
+) {
+    val pi = PI.toFloat()
+    val size = cell * 0.56f
+    val board = cell * 0.8f
+    fun spot(sq: Int) = cellCenter(sq, cell) + Offset(0f, cell * 0.16f)
+    var pos = spot(at) + Offset(0f, bobY)
+    var heading = -8f
+    var lean = 0f
+    var arms = cheer
+    var mouth = cheer * (0.55f + 0.45f * sin(e * 70f))
+    var squash = 1f
+    var lift = 0f
+    var spin = 0f
+    var scale = 1f
+    var resting = true
+    if (surf < 1f && from >= 0 && from != at) {
+        resting = false
+        val a = spot(from)
+        val d = spot(at) - a
+        val u = d / d.getDistance()
+        val nrm = Offset(-u.y, u.x)
+        val k = span(surf, 0.1f, 0.85f)
+        val ke = k * k * (3f - 2f * k)
+        pos = a + d * ke + nrm * (sin(pi * k) * cell * 0.22f)
+        // Planche dans l'axe du mouvement (ramenée vers l'horizontale), qui revient au repos en fin de course.
+        var motion = atan2(u.y, u.x) * 180f / pi
+        if (motion > 90f) motion -= 180f else if (motion < -90f) motion += 180f
+        heading = motion + (-8f - motion) * span(surf, 0.85f, 1f)
+        lean = 14f * (if (u.x >= 0f) 1f else -1f) * sin(pi * k)
+        arms = span(surf, 0f, 0.12f) * (1f - span(surf, 0.85f, 1f))
+        squash = when {
+            surf < 0.1f -> 1f - 0.12f * sin(pi * surf / 0.1f)
+            surf > 0.85f -> 1f - 0.15f * sin(pi * (surf - 0.85f) / 0.15f)
+            else -> 1f
+        }
+        if (k > 0f && k < 1f) {
+            // Sillage d'écume, puis la crête de la vague qui la pousse.
+            for (j in 1..6) {
+                val w = pos - u * (cell * (0.32f + j * 0.12f)) + nrm * (sin(j * 1.7f) * cell * 0.05f)
+                drawCircle(PondColors.ripple, cell * (0.04f - j * 0.004f), w, alpha = (1f - j / 7f) * 0.7f)
+            }
+            // La vague : un croissant d'eau claire qui la pousse, sa crête d'écume qui se brise juste derrière la planche.
+            val back = pos - u * (cell * 0.3f)
+            val l = back + nrm * (cell * 0.4f)
+            val r = back - nrm * (cell * 0.4f)
+            val outer = back - u * (cell * 0.34f)
+            val inner = back + u * (cell * 0.02f)
+            val wave = Path().apply {
+                moveTo(l.x, l.y)
+                quadraticTo(outer.x, outer.y, r.x, r.y)
+                quadraticTo(inner.x, inner.y, l.x, l.y)
+                close()
+            }
+            drawPath(wave, PondColors.waterLight, alpha = 0.95f)
+            drawPath(wave, PondColors.ripple, alpha = 0.5f, style = Stroke(cell * 0.02f))
+            val crest = Path().apply {
+                moveTo(l.x, l.y)
+                quadraticTo(inner.x, inner.y, r.x, r.y)
+            }
+            drawPath(crest, Color.White, alpha = 0.95f, style = Stroke(cell * 0.07f, cap = StrokeCap.Round))
+            for (j in -3..3) {
+                val f = back + nrm * (j * cell * 0.11f) + u * (cell * (0.05f - 0.02f * abs(j)))
+                drawCircle(Color.White, cell * (0.035f - 0.004f * abs(j)), f - u * (cell * 0.03f * sin(j * 2.1f + k * 20f)), alpha = 0.9f)
+            }
+        }
+        val ka = span(surf, 0.85f, 1f)
+        if (ka > 0f && ka < 1f) drawCircle(PondColors.ripple, cell * (0.3f + 0.3f * ka), pos, alpha = (1f - ka) * 0.8f, style = Stroke(cell * 0.03f))
+    } else if (enter < 1f) {
+        // Arrivée : des bulles, puis elle jaillit de l'eau en tournoyant et atterrit sur sa planche, « croâ ! ».
+        val kb = span(enter, 0f, 0.18f)
+        if (enter < 0.18f) {
+            if (kb > 0f) for (j in 0..2) {
+                drawCircle(PondColors.ripple, cell * (0.03f + 0.02f * j), pos + Offset((j - 1) * cell * 0.12f, -kb * cell * 0.1f * (j + 1)), alpha = 0.9f, style = Stroke(cell * 0.012f))
+            }
+            return
+        }
+        val k = span(enter, 0.18f, 0.62f)
+        lift = sin(pi * k) * cell * 0.7f
+        spin = 360f * k
+        scale = 0.6f + 0.4f * k
+        if (k < 0.25f) for (j in 0 until 8) {
+            val a = (j * 45f + 20f) * pi / 180f
+            drawCircle(Color.White, cell * 0.035f, pos + Offset(cos(a), sin(a) * 0.5f) * (cell * (0.2f + 0.8f * k)), alpha = 1f - k * 4f)
+        }
+        val kl = span(enter, 0.62f, 0.85f)
+        if (kl > 0f && kl < 1f) drawCircle(PondColors.ripple, cell * (0.3f + 0.3f * kl), pos, alpha = (1f - kl) * 0.8f, style = Stroke(cell * 0.03f))
+        if (enter >= 0.62f) {
+            arms = 1f - span(enter, 0.85f, 1f)
+            mouth = span(enter, 0.62f, 0.68f) * (1f - span(enter, 0.82f, 0.9f))
+            squash = 1f - 0.15f * sin(pi * span(enter, 0.62f, 0.75f))
+        }
+    }
+    if (salto > 0f && salto < 1f) {
+        // Salto : la vague du plongeon (ou la joie du tour parfait) la soulève, elle tourne sur elle-même avec sa planche.
+        resting = false
+        lift = sin(pi * salto) * cell * 0.9f
+        spin = 360f * salto
+        arms = 1f
+        mouth = 0.6f
+    }
+    if (resting) drawOval(PondColors.ripple, pos - Offset(board * 0.62f, board * 0.14f), Size(board * 1.24f, board * 0.34f), alpha = 0.45f, style = Stroke(cell * 0.02f))
+    val pivot = pos - Offset(0f, lift + size * 0.4f)
+    withTransform({
+        rotate(spin, pivot = pivot)
+        scale(scale, scale, pivot = pivot)
+    }) {
+        val top = pos - Offset(0f, lift)
+        drawSurfLeaf(top, board, heading)
+        val blink = resting && cheer == 0f && (flow * 3.3f) % 1f < 0.03f
+        drawFrog(top + Offset(0f, board * 0.02f), size, lean, arms, mouth, blink, squash)
+    }
+}
+
 /**
  * La mare : une couche fixe (eau, damier, nénuphars à flot), dans son propre calque, redessinée seulement après un
  * saut ; une couche animée légère par-dessus (reflets, halos, caneton, feuille qui coule, éclaboussures) ; enfin 64
@@ -974,6 +1251,9 @@ private fun PondBoard(
     sink: Animatable<Float, *>,
     endFx: Animatable<Float, *>,
     pick: Animatable<Float, *>,
+    surf: Animatable<Float, *>,
+    frogIn: Animatable<Float, *>,
+    frogFrom: Int,
     pulse: State<Float>,
     bob: State<Float>,
     flow: State<Float>,
@@ -1081,6 +1361,16 @@ private fun PondBoard(
                     val hatBounce = if (picking) span(pk, PICK_LAND, 1f) else 0f
                     val anchor = Offset(pos.x, pos.y + cell * 0.21f - lift + bobY)
                     val plouf = g.finished && !g.wonAll
+                    // Grenouille surfeuse (bouquet complet), dans l'eau, sous le canard et ses éclaboussures.
+                    if (g.frogCell >= 0) {
+                        val salto = if (plouf) span(e, 0.38f, 0.62f) else if (g.wonAll) span(e, 0.12f, 0.4f) else 0f
+                        val cheer = when {
+                            plouf && e >= 0.62f -> 1f - span(e, 0.78f, 0.95f)
+                            g.wonAll && e >= 0.4f -> 1f - span(e, 0.7f, 0.9f)
+                            else -> 0f
+                        }
+                        drawFrogScene(cell, g.frogCell, frogFrom, surf.value, frogIn.value, salto, cheer, bobY, fl, e)
+                    }
                     // Le chapeau penche vers l'arrière pendant le saut et se dandine doucement au repos ; près du haut de la
                     // mare, il se couche du côté où il y a de la place (vers la queue de préférence).
                     val mirror = if (g.facingRight) -1f else 1f
@@ -1141,6 +1431,7 @@ private fun PondBoard(
                             1 -> "canard, 1 fleur sur la tête"
                             else -> "canard, ${game.flowers} fleurs sur la tête"
                         }
+                        sq == game.frogCell -> "eau, une grenouille"
                         game.isSunk(sq) -> "eau"
                         sq in legal -> if (game.hasFlower(sq)) "nénuphar atteignable, avec une fleur" else "nénuphar atteignable"
                         else -> if (game.hasFlower(sq)) "nénuphar, avec une fleur" else "nénuphar"

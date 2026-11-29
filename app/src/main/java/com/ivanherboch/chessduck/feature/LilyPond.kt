@@ -42,6 +42,12 @@ data class LilyPondState(
     /** Fleurs sur le chapeau du canard : les nénuphars à fleur où il s'est posé (le départ n'en porte jamais). */
     val flowers: Int get() = java.lang.Long.bitCount((sunkMask or (1L shl duckSq)) and flowerMask)
 
+    /**
+     * Case de la grenouille surfeuse, ou −1 : elle arrive avec la dernière fleur du chapeau, puis suit le canard un saut
+     * derrière lui, dans la case d'eau qu'il vient de quitter.
+     */
+    val frogCell: Int get() = if (flowers == FLOWER_COUNT && lastFrom >= 0) lastFrom else -1
+
     /** Saut vers [to] : le nénuphar quitté coule, le canard se tourne dans le sens du saut. Saut impossible : inchangé. */
     fun jumpTo(to: Int): LilyPondState {
         if (to !in legalJumps) return this
@@ -124,6 +130,18 @@ object PondColors {
     val lotusHeart = Color(0xFFFFE27A)
     val lotusHeartDeep = Color(0xFFF5A623)
     val lotusStamen = Color(0xFFD98E04)
+    // Grenouille surfeuse (jouet en vinyle tout rond) et sa planche, une feuille morte couleur d'automne.
+    val frogLight = Color(0xFFA6E36F)
+    val frogMid = Color(0xFF5BBF3C)
+    val frogDark = Color(0xFF2F8A2A)
+    val frogBelly = Color(0xFFF7F9DC)
+    val frogBellyShade = Color(0xFFDCE8A8)
+    val frogInk = Color(0xFF1E4A1C)
+    val frogMouth = Color(0xFF7A1F2E)
+    val frogTongue = Color(0xFFFF8A9A)
+    val boardLight = Color(0xFFF2B65E)
+    val boardDark = Color(0xFFB8661F)
+    val boardVein = Color(0xFF8A4A14)
     val gold = Color(0xFFFFC83D)
     // « Plouf ! » : gerbe d'eau, gouttes de sueur, et le mot dans sa bulle (bleu du mode enfant, ≥ 4,5:1 sur blanc).
     val spray = Color(0xFFBDEFF5)
