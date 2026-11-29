@@ -69,7 +69,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -590,7 +589,7 @@ private fun sparklePath(c: Offset, r: Float): Path = Path().apply {
 private fun DrawScope.drawFlowerHat(n: Int, sway: Float, bounce: Float, wreath: Float, fall: Float) {
     forEachHatFlower(n, sway, fall) { i, p, angle ->
         val dx = (i - (n - 1) / 2f) * 0.09f
-        val ring = Offset(HEAD.x + dx, HEAD.y + 0.04f - sqrt(max(0f, 0.25f * 0.25f - dx * dx)))
+        val ring = Offset(HEAD.x + dx, HEAD.y + 0.04f - sqrt(max(0f, HAT_LIFT * HAT_LIFT - dx * dx)))
         val at = p + (ring - p) * wreath
         val squash = if (i == n - 1) 1f - 0.35f * sin(PI.toFloat() * bounce) else 1f
         drawLotusSide(at, HAT_FLOWER * (1f - 0.4f * wreath), angle * (1f - wreath), squash)
@@ -617,65 +616,10 @@ private fun DrawScope.drawPick(p: Float, from: Offset, to: Offset, startH: Float
     }
 }
 
-// Canard en aplats (d'après un canard de bain dessiné à plat), en unités du canard, tourné vers la gauche, posé sur
-// l'origine (sous son ventre). Formes tracées une fois pour toutes.
-
-/** Corps : poitrail rond, ventre et arrière bien arrondis, queue relevée au bout arrondi, dos creusé jusqu'à la tête. */
-private val DUCK_BODY: Path = Path().apply {
-    moveTo(-0.33f, -0.5f)
-    cubicTo(-0.42f, -0.43f, -0.47f, -0.3f, -0.45f, -0.2f)
-    cubicTo(-0.43f, -0.07f, -0.3f, 0f, -0.15f, 0f)
-    cubicTo(0.05f, 0f, 0.25f, 0f, 0.36f, -0.04f)
-    cubicTo(0.47f, -0.09f, 0.5f, -0.2f, 0.5f, -0.32f)
-    cubicTo(0.5f, -0.45f, 0.49f, -0.55f, 0.455f, -0.575f)
-    cubicTo(0.43f, -0.59f, 0.4f, -0.57f, 0.37f, -0.53f)
-    cubicTo(0.3f, -0.44f, 0.15f, -0.39f, 0.02f, -0.42f)
-    cubicTo(-0.08f, -0.44f, -0.2f, -0.5f, -0.33f, -0.5f)
-    close()
-}
-
-/** Aile posée sur le flanc : avant arrondi, deux plumes pointues vers l'arrière et le haut, comme la queue. */
-private val DUCK_WING: Path = Path().apply {
-    moveTo(-0.16f, -0.22f)
-    cubicTo(-0.17f, -0.29f, -0.11f, -0.32f, -0.02f, -0.325f)
-    cubicTo(0.1f, -0.33f, 0.25f, -0.33f, 0.4f, -0.375f)
-    cubicTo(0.36f, -0.32f, 0.33f, -0.29f, 0.3f, -0.272f)
-    cubicTo(0.33f, -0.272f, 0.36f, -0.275f, 0.39f, -0.27f)
-    cubicTo(0.35f, -0.22f, 0.31f, -0.2f, 0.28f, -0.19f)
-    cubicTo(0.2f, -0.11f, 0.05f, -0.08f, -0.06f, -0.1f)
-    cubicTo(-0.13f, -0.12f, -0.16f, -0.16f, -0.16f, -0.22f)
-    close()
-}
-
-/** Tête ronde (centre et rayon), et sa forme pour l'ombre en croissant. */
-private val DUCK_HEAD_C = Offset(-0.18f, -0.69f)
-private const val DUCK_HEAD_R = 0.225f
-private val DUCK_HEAD: Path = Path().apply { addOval(Rect(DUCK_HEAD_C, DUCK_HEAD_R)) }
-
-/** Bec généreux au bout arrondi, un peu tombant : dessus orange clair... */
-private val BEAK_UPPER: Path = Path().apply {
-    moveTo(-0.34f, -0.7f)
-    cubicTo(-0.42f, -0.7f, -0.5f, -0.69f, -0.555f, -0.67f)
-    cubicTo(-0.59f, -0.655f, -0.585f, -0.615f, -0.55f, -0.61f)
-    cubicTo(-0.48f, -0.6f, -0.4f, -0.6f, -0.33f, -0.61f)
-    close()
-}
-
-/** ... dessous orange foncé, un peu plus court. */
-private val BEAK_LOWER: Path = Path().apply {
-    moveTo(-0.34f, -0.625f)
-    cubicTo(-0.41f, -0.62f, -0.47f, -0.615f, -0.52f, -0.605f)
-    cubicTo(-0.555f, -0.598f, -0.55f, -0.56f, -0.515f, -0.555f)
-    cubicTo(-0.45f, -0.55f, -0.39f, -0.56f, -0.33f, -0.58f)
-    close()
-}
-
 /**
- * Canard de bain en aplats, d'un jaune soleil : grosse tête ronde, petit œil sombre, bec court et arrondi (orange clair
- * dessus, foncé dessous), corps rond à queue pointue relevée, aile à trois festons ; une ombre en aplat souligne le bas
- * du corps et l'arrière de la tête.
+ * Canard de bain en aplats, décalqué au plus près du modèle retenu (voir DuckArt.kt), d'un jaune franc.
  * Tourné vers la gauche, posé sur [anchor] (sous son ventre). [unit] : hauteur de référence ; le dessin tient dans
- * 0,91 × [unit] de haut et 1,09 × [unit] de large (bec −0,59, queue +0,5).
+ * 0,91 × [unit] de haut et 0,94 × [unit] de large (bec −0,47, queue +0,47).
  * [tilt] : inclinaison à l'écran (degrés, sens horaire) ; [squash] : étirement vertical ; [crown] : 0 à 1, couronne du tour parfait.
  * [flowers] fleurs empilées sur la tête (voir [drawFlowerHat]).
  */
@@ -696,25 +640,21 @@ private fun DrawScope.drawDuckling(
         rotate(tilt, pivot = Offset.Zero)
         scale(if (facingRight) -unit else unit, unit * squash, pivot = Offset.Zero)
     }) {
-        // Corps : aplat jaune, ombre en bande le long du ventre et du poitrail (le corps clair, décalé vers le haut).
-        clipPath(DUCK_BODY) {
-            drawPath(DUCK_BODY, PondColors.duckShade)
-            withTransform({ translate(0.035f, -0.06f) }) { drawPath(DUCK_BODY, PondColors.duckBody) }
+        // Contours du modèle, dans son propre repère : silhouette, ombres, liseré de l'aile, bec, dessous du bec, œil.
+        withTransform({
+            scale(DUCK_ART_SCALE, DUCK_ART_SCALE, pivot = Offset.Zero)
+            translate(-DUCK_ART_X, -DUCK_ART_Y)
+        }) {
+            drawPath(DUCK_ART_BODY, PondColors.duckBody)
+            drawPath(DUCK_ART_SHADE, PondColors.duckShade)
+            drawPath(DUCK_ART_HIGHLIGHT, PondColors.duckHighlight)
+            drawPath(DUCK_ART_BEAK, PondColors.beak)
+            drawPath(DUCK_ART_BEAK_DARK, PondColors.beakDark)
+            drawPath(DUCK_ART_EYE, PondColors.duckEye)
         }
-        drawPath(DUCK_WING, PondColors.duckWing)
-        // Tête : aplat jaune, ombre en croissant vers l'arrière et le bas.
-        clipPath(DUCK_HEAD) {
-            drawCircle(PondColors.duckShade, DUCK_HEAD_R, DUCK_HEAD_C)
-            drawCircle(PondColors.duckBody, DUCK_HEAD_R, DUCK_HEAD_C + Offset(-0.035f, -0.035f))
-        }
-        drawPath(BEAK_LOWER, PondColors.beakDark)
-        drawPath(BEAK_UPPER, PondColors.beak)
-        // Petit œil sombre, une pointe de lumière.
-        drawOval(PondColors.duckEye, Offset(-0.245f, -0.725f), Size(0.052f, 0.07f))
-        drawCircle(Color.White.copy(alpha = 0.85f), 0.011f, Offset(-0.228f, -0.708f))
         if (crown > 0f) {
             val cw = 0.34f
-            val top = Offset(-0.18f, -0.9f)
+            val top = Offset(HEAD.x, HEAD.y - HAT_LIFT + 0.01f)
             val path = Path().apply {
                 moveTo(top.x - cw / 2, top.y)
                 lineTo(top.x - cw / 2, top.y - cw * 0.5f); lineTo(top.x - cw / 4, top.y - cw * 0.22f)
@@ -923,7 +863,7 @@ private fun DrawScope.drawPlouf(
     }
 
     // Gouttes de sueur de l'affolement, de part et d'autre de la tête.
-    val head = anchor + turn(Offset(-side * 0.18f * unit, -0.72f * unit), tilt)
+    val head = anchor + turn(Offset(side * HEAD.x * unit, (HEAD.y - 0.03f) * unit), tilt)
     for (i in 0..1) {
         val k = span(e, 0.02f + 0.06f * i, 0.2f + 0.06f * i)
         if (k > 0f && k < 1f) {
@@ -971,7 +911,7 @@ private fun DrawScope.drawPlouf(
     // 3. Étourdi : trois étoiles tournent au-dessus de sa tête pendant qu'il remonte.
     val dz = span(e, 0.48f, 0.56f) * (1f - span(e, 0.88f, 1f))
     if (dz > 0f) {
-        val c = anchor + turn(Offset(-side * 0.18f * unit, -1.02f * unit), tilt)
+        val c = anchor + turn(Offset(side * HEAD.x * unit, (HEAD.y - HAT_LIFT - 0.1f) * unit), tilt)
         for (j in 0..2) {
             val ang = 2f * pi * (j / 3f + (e - 0.48f) * 2.4f)
             val star = starPath(c + Offset(cos(ang) * unit * 0.36f, sin(ang) * unit * 0.11f), cell * 0.095f * (0.8f + 0.2f * sin(ang)), ang * 180f / pi)

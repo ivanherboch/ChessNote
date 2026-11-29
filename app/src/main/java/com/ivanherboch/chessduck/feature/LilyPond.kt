@@ -152,14 +152,14 @@ object PondColors {
     val splashLight = Color(0xFF7DD3FC)
     val splashEdge = Color(0xFF38BDF8)
     val splashInk = Color(0xFF0369A1)
-    // Canard de bain en aplats, d'un jaune soleil bien saturé : corps, aile un ton plus soutenu, ombre en aplat.
-    val duckBody = Color(0xFFFFD93D)
-    val duckWing = Color(0xFFFBC62A)
-    val duckShade = Color(0xFFF2B407)
+    // Canard de bain en aplats : les teintes du modèle, ravivées (jaune franc au lieu de jaune pâle).
+    val duckBody = Color(0xFFFFCF33)
+    val duckShade = Color(0xFFE2A93A)
+    val duckHighlight = Color(0xFFFFDD4A)
     val duckEdge = Color(0xFFD99A00)
-    val duckEye = Color(0xFF3A2618)
-    val beak = Color(0xFFFF8F1F)
-    val beakDark = Color(0xFFE8621A)
+    val duckEye = Color(0xFF613C17)
+    val beak = Color(0xFFEE7626)
+    val beakDark = Color(0xFFBC5824)
     val eye = Color(0xFF1B1F2A)
     val cheek = Color(0x59FF8FA3)
     // Décor (inspiré du mode enfant) : ciel, nuages, herbe autour de la mare, cartes blanches bordées de couleur.
