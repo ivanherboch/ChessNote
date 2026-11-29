@@ -1,5 +1,18 @@
 package com.ivanherboch.chessduck
 
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.ivanherboch.chessduck.feature.LilyPondScreen
 import com.ivanherboch.chessduck.ui.LocalCompactHeight
 import com.ivanherboch.chessduck.ui.isCompactHeight
 import androidx.compose.foundation.rememberScrollState
@@ -249,9 +262,45 @@ fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, app
     var academyUsed by rememberSaveable { mutableStateOf(tab == 1) }
     LaunchedEffect(tab) { if (tab == 1) academyUsed = true }
     val academy: AcademyViewModel? = if (tab == 1 || academyUsed) viewModel(factory = DuckViewModels.Factory) else null
+    // Mascotte : rien ne la signale, mais elle réagit quand on la touche (et cinq pressions rapprochées ouvrent la mare).
+    var showPond by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val squashX = remember { Animatable(1f) }
+    val squashY = remember { Animatable(1f) }
+    val waddle = remember { Animatable(0f) }
+    var taps by remember { mutableIntStateOf(0) }
+    var lastTap by remember { mutableLongStateOf(0L) }
+    val onDuck: () -> Unit = {
+        val now = SystemClock.uptimeMillis()
+        taps = if (now - lastTap <= 1_500L) taps + 1 else 1
+        lastTap = now
+        fb?.quack(taps)
+        // Canard en plastique : écrasé, puis il reprend sa forme en rebondissant ; il se dandine aux 3e et 4e pressions.
+        scope.launch {
+            squashX.snapTo(1.22f); squashY.snapTo(0.74f)
+            launch { squashX.animateTo(1f, spring(dampingRatio = 0.32f, stiffness = 520f)) }
+            squashY.animateTo(1f, spring(dampingRatio = 0.32f, stiffness = 520f))
+        }
+        if (taps in 3..4) scope.launch {
+            waddle.animateTo(0f, keyframes { durationMillis = 420; -14f at 70; 12f at 170; -7f at 270; 4f at 350 })
+        }
+        if (taps >= 5) {
+            taps = 0
+            showPond = true
+        }
+    }
     val header: @Composable (Modifier) -> Unit = { m ->
         Row(m.fillMaxWidth().height(50.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.mascot), contentDescription = null, modifier = Modifier.size(34.dp))
+            Image(
+                painterResource(R.drawable.mascot), contentDescription = null,
+                modifier = Modifier.size(34.dp).testTag("mascot_duck")
+                    .graphicsLayer {
+                        scaleX = squashX.value; scaleY = squashY.value; rotationZ = waddle.value
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
+                    // Aucun effet visuel ni annonce TalkBack : un simple toucher.
+                    .pointerInput(Unit) { detectTapGestures { onDuck() } },
+            )
             // En-tête identique pour les 4 onglets : mascotte, titre (réduit si la place manque), Paramètres.
             val titleStyle = MaterialTheme.typography.titleLarge
             BasicText(
@@ -316,7 +365,8 @@ fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, app
     }
 
     // La disposition (rail ou barre du bas) suit LocalIsTwoPane, déjà calculé par l'activité : un simple Box suffit.
-    Box(Modifier.fillMaxSize().background(c.bg)) {
+    // Sous la mare, les onglets restent en place (état et ViewModels intacts) mais disparaissent pour TalkBack.
+    Box(Modifier.fillMaxSize().background(c.bg).then(if (showPond) Modifier.clearAndSetSemantics {} else Modifier)) {
         if (LocalIsTwoPane.current) {
             // Paysage (tablette) : rail de navigation à gauche, l'échiquier garde toute la hauteur.
             // Téléphone en paysage (moins de 480 dp de haut) : pas d'en-tête de 50 dp, Paramètres en bas du rail (défilable).
@@ -381,6 +431,10 @@ fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, app
     }
 
     if (showSettings) SettingsSheet(prefs, narrator, appScope) { showSettings = false }
+    // Plein écran, par-dessus les onglets (sans en-tête ni barre de navigation) ; il capte tous les touchers.
+    if (showPond) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+        LilyPondScreen(prefs) { showPond = false }
+    }
 }
 
 /**

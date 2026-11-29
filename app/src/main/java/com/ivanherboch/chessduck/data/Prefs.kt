@@ -100,6 +100,8 @@ data class Settings(
     val confirmActions: Boolean = true,
     /** Meilleure série de bonnes réponses en Notation. */
     val notationBest: Int = 0,
+    /** Meilleur parcours de nénuphars (sur 64). */
+    val lilyBest: Int = 0,
     val haptics: Boolean = true,
     val sound: Boolean = true,
     /** Lecture à voix haute des commentaires de l'Académie (mode Guidé). */
@@ -170,6 +172,7 @@ class Prefs(private val context: Context) : SettingsRepository {
         val coords = booleanPreferencesKey("show_coords")
         val confirm = booleanPreferencesKey("confirm_actions")
         val notationBest = intPreferencesKey("notation_best_streak")
+        val lilyBest = intPreferencesKey("lily_best")
         val haptics = booleanPreferencesKey("haptics")
         val sound = booleanPreferencesKey("sound")
         val narration = booleanPreferencesKey("narration")
@@ -228,6 +231,7 @@ class Prefs(private val context: Context) : SettingsRepository {
             coords = p[K.coords] ?: true,
             confirmActions = p[K.confirm] ?: true,
             notationBest = p[K.notationBest] ?: 0,
+            lilyBest = p[K.lilyBest] ?: 0,
             haptics = p[K.haptics] ?: true,
             sound = p[K.sound] ?: true,
             narration = p[K.narration] ?: false,
@@ -272,6 +276,7 @@ class Prefs(private val context: Context) : SettingsRepository {
     override suspend fun setCoords(v: Boolean) { context.store.edit { it[K.coords] = v } }
     override suspend fun setConfirmActions(v: Boolean) { context.store.edit { it[K.confirm] = v } }
     override suspend fun setNotationBest(v: Int) { context.store.edit { if (v > (it[K.notationBest] ?: 0)) it[K.notationBest] = v } }
+    override suspend fun setLilyBest(v: Int) { context.store.edit { if (v > (it[K.lilyBest] ?: 0)) it[K.lilyBest] = v } }
     override suspend fun setHaptics(v: Boolean) { context.store.edit { it[K.haptics] = v } }
     override suspend fun setSound(v: Boolean) { context.store.edit { it[K.sound] = v } }
     override suspend fun setAcademyLevel(v: Int) { context.store.edit { it[K.academyLevel] = v.coerceIn(1, 5) } }

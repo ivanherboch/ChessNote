@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -12,22 +14,40 @@ import com.ivanherboch.chessduck.R
 import java.io.Closeable
 
 /**
- * Retours sensoriels : un unique son feutré de pièce en bois (aucun bip, aucun son de réussite)
+ * Retours sensoriels : un son feutré de pièce en bois (aucun bip pendant l'apprentissage), quelques bruitages légers
  * et des vibrations subtiles (coup, touche, double vibration d'erreur, succès).
  */
 class Feedback(context: Context) : Closeable {
     private val appContext = context.applicationContext
     private var pool: SoundPool? = null
     private var wood = 0
+    private var quackId = 0
+    private var hopId = 0
+    private var sinkId = 0
+    private var splashId = 0
+    private var winId = 0
+    private val main = Handler(Looper.getMainLooper())
 
-    /** SoundPool natif, recréé (et le son rechargé) s'il a été libéré par [close]. */
+    /**
+     * SoundPool natif, recréé (et les sons rechargés) s'il a été libéré par [close]. Cinq flux : le saut et la feuille
+     * qui coule se chevauchent sans se couper. Les sons, minuscules (moins de 60 Ko), sont décodés hors du fil principal.
+     */
     @Synchronized
-    private fun pool(): SoundPool = pool ?: SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
+    private fun pool(): SoundPool = pool ?: SoundPool.Builder().setMaxStreams(5).setAudioAttributes(
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     ).build().also { p ->
         pool = p
         wood = p.load(appContext, R.raw.wood_move, 1)
+        quackId = p.load(appContext, R.raw.duck_quack, 1)
+        hopId = p.load(appContext, R.raw.lily_hop, 1)
+        sinkId = p.load(appContext, R.raw.lily_sink, 1)
+        splashId = p.load(appContext, R.raw.pond_splash, 1)
+        winId = p.load(appContext, R.raw.pond_win, 1)
+    }
+
+    private fun play(id: Int, volume: Float, rate: Float = 1f) {
+        if (soundEnabled) pool().play(id, volume, volume, 1, 0, rate)
     }
 
     init {
@@ -71,12 +91,38 @@ class Feedback(context: Context) : Closeable {
     }
 
     fun key() = buzz(VibrationEffect.createOneShot(8, 45))
+
+    /** « Coin ! » de la mascotte : un peu plus aigu à chaque pression rapprochée ([step] 1 à 5), petite vibration élastique. */
+    fun quack(step: Int = 1) {
+        play(quackId, 0.6f, 0.96f + (step.coerceIn(1, 5) - 1) * 0.065f)
+        buzz(VibrationEffect.createWaveform(longArrayOf(0, 10, 28, 16), intArrayOf(0, 80, 0, 50), -1))
+    }
+
+    /** Saut d'un nénuphar à l'autre : rebond, puis le « bloup » de la feuille quittée qui coule. */
+    fun pondJump() {
+        play(hopId, 0.5f)
+        main.postDelayed({ play(sinkId, 0.4f) }, 110)
+        buzz(VibrationEffect.createOneShot(10, 60))
+    }
+
+    /** Plus aucun saut possible : « Plouf ! » dans la mare. */
+    fun pondSplash() {
+        play(splashId, 0.7f)
+        buzz(VibrationEffect.createWaveform(longArrayOf(0, 30, 40, 18, 30, 10), intArrayOf(0, 140, 0, 80, 0, 40), -1))
+    }
+
+    /** Nouveau record ou tour parfait : petit arpège joyeux. */
+    fun pondRecord() {
+        play(winId, 0.55f)
+        success()
+    }
     fun error() = buzz(VibrationEffect.createWaveform(longArrayOf(0, 35, 70, 35), intArrayOf(0, 150, 0, 150), -1))
     fun success() = buzz(VibrationEffect.createOneShot(45, 130))
 
     /** Libère le SoundPool natif ; il est recréé au prochain son joué. */
     @Synchronized
     override fun close() {
+        main.removeCallbacksAndMessages(null)
         pool?.release()
         pool = null
     }

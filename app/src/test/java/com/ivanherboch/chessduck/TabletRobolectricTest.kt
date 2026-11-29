@@ -1,5 +1,8 @@
 package com.ivanherboch.chessduck
 
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onNodeWithTag
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -121,6 +124,22 @@ class TabletRobolectricTest {
         rule.onNodeWithContentDescription("grand roque").assertIsDisplayed()
         rule.onNodeWithContentDescription("Paramètres").assertIsDisplayed().assertHasClickAction()
         rule.onNodeWithText("Jeu Libre").performClick(); settle(2000); shot("o2_telephone_paysage_jeu")
+    }
+
+    /** Mare sur tablette en paysage : la grille occupe toute la hauteur, le score et le bouton à droite. */
+    @Test
+    fun pondOnTabletLandscape() {
+        settle(2500)
+        val duck = rule.onNodeWithTag("mascot_duck")
+        repeat(5) { duck.performTouchInput { click() }; rule.mainClock.advanceTimeBy(200) }
+        settle(1500)
+        rule.onNodeWithText("Score : 1 / 64").assertIsDisplayed()
+        val density = rule.activity.resources.displayMetrics.density
+        val cell = rule.onNodeWithContentDescription("a1, ", substring = true).fetchSemanticsNode().boundsInRoot.height / density
+        val height = rule.onRoot().fetchSemanticsNode().boundsInRoot.height / density
+        assertTrue("grille de ${cell * 8} dp sur $height dp", cell * 8 >= height - 17f - 48f)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("nénuphar atteignable", substring = true)).onFirst().performClick(); settle(1200)
+        shot("t13_mare")
     }
 
     /** Tablette en portrait : une seule colonne, échiquier en haut et commandes dessous. */

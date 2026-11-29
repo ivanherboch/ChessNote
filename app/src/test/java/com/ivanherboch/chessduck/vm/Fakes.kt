@@ -34,6 +34,7 @@ class FakeSettings(initial: Settings = Settings(lessonId = 1, academyLevel = 2, 
     val flow = MutableStateFlow(initial)
     override val settings: Flow<Settings> = flow
     override suspend fun setNotationBest(v: Int) = flow.update { if (v > it.notationBest) it.copy(notationBest = v) else it }
+    override suspend fun setLilyBest(v: Int) = flow.update { if (v > it.lilyBest) it.copy(lilyBest = v) else it }
     override suspend fun setNotationLevel(v: Int) = flow.update { it.copy(notationLevel = v) }
     override suspend fun setLesson(v: Int) = flow.update { it.copy(lessonId = v) }
     override suspend fun setAcademyLevel(v: Int) = flow.update { it.copy(academyLevel = v) }

@@ -11,6 +11,8 @@ import com.ivanherboch.chessduck.content.PuzzleThemes
 interface SettingsRepository {
     val settings: Flow<Settings>
     suspend fun setNotationBest(v: Int)
+    /** Meilleur parcours de nénuphars : gardé seulement s'il dépasse le précédent. */
+    suspend fun setLilyBest(v: Int)
     suspend fun setNotationLevel(v: Int)
     suspend fun setLesson(v: Int)
     /** Palier de l'Académie (1 à 5). */
