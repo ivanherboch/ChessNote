@@ -1,3 +1,10 @@
+## ChessDuck 4.7.7 — finitions paysage et tablette
+
+APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).
+
+- Téléphone en paysage : le canard de ChessDuck reste visible, en haut du rail de navigation (l'en-tête est masqué pour laisser la place à l'échiquier).
+- Petites finitions graphiques sur tablette.
+
 ## ChessDuck 4.7.6 — retourner l'échiquier en mode enfant
 
 APK Android signé, 100 % hors-ligne (Android 8.0 et plus ; arm64-v8a, armeabi-v7a, x86_64).

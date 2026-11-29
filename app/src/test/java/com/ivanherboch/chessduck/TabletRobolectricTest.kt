@@ -124,6 +124,21 @@ class TabletRobolectricTest {
         rule.onNodeWithContentDescription("grand roque").assertIsDisplayed()
         rule.onNodeWithContentDescription("Paramètres").assertIsDisplayed().assertHasClickAction()
         rule.onNodeWithText("Jeu Libre").performClick(); settle(2000); shot("o2_telephone_paysage_jeu")
+        // Sans en-tête, la mascotte reste là (en haut du rail) et ouvre toujours la mare ; la mare tient dans l'écran.
+        val duck = rule.onNodeWithTag("mascot_duck").assertIsDisplayed()
+        repeat(5) { duck.performTouchInput { click() }; rule.mainClock.advanceTimeBy(200) }
+        settle(1500); shot("o2b_telephone_paysage_mare")
+        rule.onNodeWithText("1 / 64").assertIsDisplayed()
+        rule.onNodeWithText("Recommencer").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Quitter la mare").assertIsDisplayed()
+        val cell = rule.onNodeWithContentDescription("a1, ", substring = true).fetchSemanticsNode().boundsInRoot.height / density
+        val height = rule.onRoot().fetchSemanticsNode().boundsInRoot.height / density
+        assertTrue("grille de ${cell * 8} dp sur $height dp", cell * 8 >= height - 30f - 48f)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("nénuphar atteignable", substring = true)).onFirst().performClick(); settle(1200)
+        rule.onNodeWithText("2 / 64").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Quitter la mare").performClick(); settle(600)
+        rule.onNodeWithText("Oui, quitter").performClick(); settle(1000)
+        rule.onNodeWithTag("mascot_duck").assertIsDisplayed()
     }
 
     /** Mare sur tablette en paysage : la grille occupe toute la hauteur, le score et le bouton à droite. */
@@ -156,6 +171,12 @@ class TabletRobolectricTest {
         rule.onNodeWithText("Les trois principes de l'ouverture").performClick(); settle(1500); shot("o5_tablette_portrait_lecon")
         rule.onNodeWithContentDescription("Revenir à l'accueil de l'Académie").performClick(); settle(1000)
         rule.onNodeWithText("Réflexes & Calcul").performScrollTo().performClick(); settle(1000); shot("o6_tablette_portrait_atelier")
+        // La mascotte de l'en-tête ouvre la mare, qui tient dans l'écran.
+        val duck = rule.onNodeWithTag("mascot_duck").assertIsDisplayed()
+        repeat(5) { duck.performTouchInput { click() }; rule.mainClock.advanceTimeBy(200) }
+        settle(1500); shot("o7_tablette_portrait_mare")
+        rule.onNodeWithText("1 / 64").assertIsDisplayed()
+        rule.onNodeWithText("Recommencer").assertIsDisplayed()
     }
 
     @Test

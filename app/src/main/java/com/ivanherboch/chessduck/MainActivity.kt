@@ -289,18 +289,22 @@ fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, app
             showPond = true
         }
     }
+    // Mascotte : dans l'en-tête, ou en haut du rail quand l'en-tête est masqué (téléphone en paysage). Une seule à la fois.
+    val mascot: @Composable (Modifier) -> Unit = { m ->
+        Image(
+            painterResource(R.drawable.mascot), contentDescription = null,
+            modifier = m.size(34.dp).testTag("mascot_duck")
+                .graphicsLayer {
+                    scaleX = squashX.value; scaleY = squashY.value; rotationZ = waddle.value
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
+                // Aucun effet visuel ni annonce TalkBack : un simple toucher.
+                .pointerInput(Unit) { detectTapGestures { onDuck() } },
+        )
+    }
     val header: @Composable (Modifier) -> Unit = { m ->
         Row(m.fillMaxWidth().height(50.dp).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painterResource(R.drawable.mascot), contentDescription = null,
-                modifier = Modifier.size(34.dp).testTag("mascot_duck")
-                    .graphicsLayer {
-                        scaleX = squashX.value; scaleY = squashY.value; rotationZ = waddle.value
-                        transformOrigin = TransformOrigin(0.5f, 1f)
-                    }
-                    // Aucun effet visuel ni annonce TalkBack : un simple toucher.
-                    .pointerInput(Unit) { detectTapGestures { onDuck() } },
-            )
+            mascot(Modifier)
             // En-tête identique pour les 4 onglets : mascotte, titre (réduit si la place manque), Paramètres.
             val titleStyle = MaterialTheme.typography.titleLarge
             BasicText(
@@ -369,7 +373,8 @@ fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, app
     Box(Modifier.fillMaxSize().background(c.bg).then(if (showPond) Modifier.clearAndSetSemantics {} else Modifier)) {
         if (LocalIsTwoPane.current) {
             // Paysage (tablette) : rail de navigation à gauche, l'échiquier garde toute la hauteur.
-            // Téléphone en paysage (moins de 480 dp de haut) : pas d'en-tête de 50 dp, Paramètres en bas du rail (défilable).
+            // Téléphone en paysage (moins de 480 dp de haut) : pas d'en-tête de 50 dp ; la mascotte passe en haut du rail
+            // (place du logo dans Material 3) et Paramètres en bas (défilable).
             val compact = LocalCompactHeight.current
             Row(Modifier.fillMaxSize()) {
                 NavigationRail(containerColor = c.surface, contentColor = c.text) {
@@ -393,6 +398,7 @@ fun MainScreen(st: AppChrome, prefs: SettingsRepository, narrator: Narrator, app
                                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
+                            mascot(Modifier.padding(top = 6.dp, bottom = 2.dp))
                             items()
                             DuckIconButton(Icons.Rounded.Settings, "Paramètres", { showSettings = true }, Modifier.padding(vertical = 4.dp))
                         }

@@ -129,9 +129,12 @@ private val LilySaver = listSaver<LilyPondState, Long>(
     restore = { LilyPondState(it[0].toInt(), it[1], it[2].toInt(), it[3] == 1L) },
 )
 
-/** Textes en Fredoka, comme le mode enfant. */
-private fun pondText(size: Int, weight: FontWeight = FontWeight.Bold, color: Color = PondColors.ink) =
-    TextStyle(fontFamily = Fredoka, fontWeight = weight, fontSize = size.sp, color = color)
+/** Textes en Fredoka, comme le mode enfant ; [z] agrandit tout sur tablette. */
+private fun pondText(size: Int, weight: FontWeight = FontWeight.Bold, color: Color = PondColors.ink, z: Float = 1f) =
+    TextStyle(fontFamily = Fredoka, fontWeight = weight, fontSize = (size * z).sp, color = color)
+
+/** Agrandissement du décor sur tablette (plus petit côté d'au moins 600 dp) : textes, cartes, bulle et bouton. */
+private const val TABLET_ZOOM = 1.3f
 
 /**
  * La mare aux 64 nénuphars, en plein écran, dans un décor de ciel et d'herbe inspiré du mode enfant : la grille
@@ -216,32 +219,32 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
             PondBoard(game, hop, sink, endFx, pulse, bob, flow, ::jump, Modifier.fillMaxSize().clip(RoundedCornerShape(DuckRadius.Kid - 6.dp)))
         }
     }
-    val header: @Composable () -> Unit = {
+    val header: @Composable (Float) -> Unit = { z ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             // Bouton rond blanc, comme la pilule « Quitter » du mode enfant.
             Box(
-                Modifier.size(48.dp).shadow(4.dp, CircleShape).clip(CircleShape).background(Color.White).border(2.dp, PondColors.bubbleEdge, CircleShape)
+                Modifier.size(48.dp * z).shadow(4.dp, CircleShape).clip(CircleShape).background(Color.White).border(2.dp, PondColors.bubbleEdge, CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "Quitter la mare") { askQuit() }
                     .semantics { contentDescription = "Quitter la mare" },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = PondColors.inkSoft) }
+            ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = PondColors.inkSoft, modifier = Modifier.size(24.dp * z)) }
             Text(
-                "La Mare aux 64 Nénuphars", style = pondText(22),
+                "La Mare aux 64 Nénuphars", style = pondText(22, z = z),
                 modifier = Modifier.padding(start = 12.dp).weight(1f).semantics { heading() },
             )
         }
     }
-    val scores: @Composable () -> Unit = {
+    val scores: @Composable (Float) -> Unit = { z ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ScoreCard("🦆 Score", "$score / 64", PondColors.scoreEdge, Color.White, PondColors.ink, Modifier.weight(1f))
+            ScoreCard("🦆 Score", "$score / 64", PondColors.scoreEdge, Color.White, PondColors.ink, Modifier.weight(1f), z)
             ScoreCard(
                 if (newRecord) "✨ Nouveau record !" else "🏆 Record", "$record",
                 PondColors.recordEdge, if (newRecord) PondColors.recordFill else Color.White,
-                if (newRecord) PondColors.recordInk else PondColors.ink, Modifier.weight(1f),
+                if (newRecord) PondColors.recordInk else PondColors.ink, Modifier.weight(1f), z,
             )
         }
     }
-    val footer: @Composable ColumnScope.() -> Unit = {
+    val footer: @Composable ColumnScope.(Float) -> Unit = { z ->
         // La mascotte commente la partie dans une bulle, comme dans le mode enfant.
         val bubble = RoundedCornerShape(DuckRadius.Kid)
         val edge = when {
@@ -251,10 +254,10 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
         }
         Row(
             Modifier.fillMaxWidth().shadow(6.dp, bubble).clip(bubble).background(Color.White).border(3.dp, edge, bubble)
-                .heightIn(min = 64.dp).padding(horizontal = 10.dp, vertical = 8.dp),
+                .heightIn(min = 64.dp * z).padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Image(painterResource(R.drawable.mascot), contentDescription = null, modifier = Modifier.size(44.dp))
+            Image(painterResource(R.drawable.mascot), contentDescription = null, modifier = Modifier.size(44.dp * z))
             Text(
                 when {
                     game.wonAll -> "👑 " + LilyPondState.verdict(game)
@@ -263,12 +266,12 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
                     newRecord -> "Nouveau record ! Continuez, la mare est encore grande."
                     else -> "Choisissez bien : un nénuphar quitté coule pour de bon."
                 },
-                style = pondText(16, FontWeight.Medium), modifier = Modifier.padding(start = 10.dp),
+                style = pondText(16, FontWeight.Medium, z = z), modifier = Modifier.padding(start = 10.dp),
             )
         }
         KidButton(
             "Recommencer", if (game.finished) KidGreen else KidBlue, askRestart, Modifier.fillMaxWidth().padding(top = 10.dp),
-            icon = Icons.Rounded.Replay,
+            height = 54.dp * z, maxSize = 18.sp * z, icon = Icons.Rounded.Replay,
         )
     }
 
@@ -285,15 +288,16 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
             }
         }.safeDrawingPadding(),
     ) {
+        val z = if (min(maxWidth.value, maxHeight.value) >= 600f) TABLET_ZOOM else 1f
         if (maxWidth > maxHeight) {
             // Paysage : la mare prend toute la hauteur à gauche ; score, bulle et bouton à droite.
             Row(Modifier.fillMaxSize().padding(8.dp)) {
                 board(Modifier.fillMaxHeight().aspectRatio(1f))
                 Column(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    header()
-                    scores()
+                    header(z)
+                    scores(z)
                     Spacer(Modifier.weight(1f))
-                    footer()
+                    footer(z)
                 }
             }
         } else {
@@ -303,10 +307,10 @@ private fun PondContent(prefs: SettingsRepository, onClose: () -> Unit, darkBars
                 Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
             ) {
-                Box(Modifier.padding(horizontal = 4.dp)) { header() }
-                Box(Modifier.padding(horizontal = 4.dp)) { scores() }
+                Box(Modifier.padding(horizontal = 4.dp)) { header(z) }
+                Box(Modifier.padding(horizontal = 4.dp)) { scores(z) }
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false), contentAlignment = Alignment.Center) { board(Modifier.aspectRatio(1f)) }
-                Column(Modifier.padding(horizontal = 4.dp)) { footer() }
+                Column(Modifier.padding(horizontal = 4.dp)) { footer(z) }
             }
         }
     }
@@ -340,14 +344,14 @@ private fun DrawScope.drawClouds(size: Size) {
 
 /** Carte de score, façon carte de pièce du mode enfant : fond blanc, bordure colorée, petite ombre. */
 @Composable
-private fun ScoreCard(label: String, value: String, edge: Color, fill: Color, ink: Color, modifier: Modifier) {
+private fun ScoreCard(label: String, value: String, edge: Color, fill: Color, ink: Color, modifier: Modifier, z: Float = 1f) {
     val shape = RoundedCornerShape(DuckRadius.Kid)
     Column(
         modifier.shadow(6.dp, shape).clip(shape).background(fill).border(3.dp, edge, shape).padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AutoLine(label, pondText(15, FontWeight.Medium, ink), 11)
-        AutoLine(value, pondText(28, FontWeight.Bold, ink), 14)
+        AutoLine(label, pondText(15, FontWeight.Medium, ink, z), 11)
+        AutoLine(value, pondText(28, FontWeight.Bold, ink, z), 14)
     }
 }
 
