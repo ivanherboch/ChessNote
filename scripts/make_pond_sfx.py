@@ -4,6 +4,8 @@
 PCM 16 bits mono à 22 050 Hz (largement suffisant pour ces sons courts : le total reste sous 100 Ko). Chaque son a une
 attaque et une fin en fondu (aucun clic) et est normalisé sous 0 dBFS (aucune saturation).
 À lancer depuis la racine du dépôt : python3 scripts/make_pond_sfx.py
+Le « croâ » de la grenouille (frog_croak.wav) n'est pas synthétisé : c'est un vrai enregistrement, voir
+scripts/make_frog_croak.sh.
 """
 import math
 import random
@@ -164,30 +166,10 @@ def flower():
     write('pond_flower.wav', fades(out, 2, 30), peak=0.75)
 
 
-def croak():
-    """« Croâ-croââ ! » : deux coassements rauques (train d'impulsions grave, roulement rapide, deux résonances), le
-    second plus long et un peu plus grave."""
-    rnd = random.Random(5)
-    out = [0.0] * int(RATE * 0.45)
-    for start, dur, f0 in [(0.0, 0.11, 230), (0.15, 0.26, 200)]:
-        n0, n = int(RATE * start), int(RATE * dur)
-        bp1, bp2 = Biquad(650, 3), Biquad(1250, 4)
-        ph = 0.0
-        for i in range(n):
-            t = i / n
-            ph += f0 * (1 + 0.12 * math.sin(math.pi * t)) / RATE
-            pulse = (1.0 if (ph % 1.0) < 0.14 else 0.0) - 0.14
-            rattle = 0.55 + 0.45 * math.sin(TAU * 34 * i / RATE)
-            src = pulse * rattle + 0.04 * (rnd.random() * 2 - 1)
-            env = min(1.0, t / 0.08) * (1 - max(0.0, (t - 0.6) / 0.4)) ** 1.5
-            out[n0 + i] += env * (bp1(src) + 0.7 * bp2(src))
-    write('frog_croak.wav', fades(out, 3, 25), peak=0.8)
-
-
-SOUNDS = ['duck_quack.wav', 'lily_hop.wav', 'lily_sink.wav', 'pond_splash.wav', 'pond_win.wav', 'pond_flower.wav', 'frog_croak.wav']
+SOUNDS = ['duck_quack.wav', 'lily_hop.wav', 'lily_sink.wav', 'pond_splash.wav', 'pond_win.wav', 'pond_flower.wav']
 
 if __name__ == '__main__':
-    quack(); hop(); sink(); splash(); win(); flower(); croak()
+    quack(); hop(); sink(); splash(); win(); flower()
     import os
     total = sum(os.path.getsize(OUT + f) for f in SOUNDS)
     print(f'{len(SOUNDS)} bruitages écrits dans {OUT} : {total / 1024:.1f} Ko au total')

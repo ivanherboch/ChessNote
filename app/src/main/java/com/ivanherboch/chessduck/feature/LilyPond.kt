@@ -142,6 +142,9 @@ object PondColors {
     val boardLight = Color(0xFFF2B65E)
     val boardDark = Color(0xFFB8661F)
     val boardVein = Color(0xFF8A4A14)
+    // Vague du surf : face turquoise lumineuse, écume teintée d'eau dans la crête.
+    val surfWave = Color(0xFF45CCD3)
+    val surfFoam = Color(0xFFCFF6F7)
     val gold = Color(0xFFFFC83D)
     // « Plouf ! » : gerbe d'eau, gouttes de sueur, et le mot dans sa bulle (bleu du mode enfant, ≥ 4,5:1 sur blanc).
     val spray = Color(0xFFBDEFF5)

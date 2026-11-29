@@ -1108,6 +1108,105 @@ private fun DrawScope.drawSurfLeaf(c: Offset, length: Float, heading: Float) {
     }
 }
 
+/** Point d'une courbe de Bézier quadratique ([a] → [b], contrôle [c]) au paramètre [t]. */
+private fun quad(a: Offset, c: Offset, b: Offset, t: Float): Offset {
+    val m = 1f - t
+    return a * (m * m) + c * (2f * m * t) + b * (t * t)
+}
+
+/**
+ * La vague que surfe la grenouille ([k] : 0 à 1 sur la course), dessinée derrière sa planche ([pos], direction [t],
+ * perpendiculaire [side]) :
+ * - elle se forme, enfle puis s'écroule (amplitude) ;
+ * - un sillage en V (angle de Kelvin) s'ouvre derrière la planche, avec des vaguelettes en travers ;
+ * - le corps de la vague est un croissant d'eau turquoise en dégradé qui épouse l'arrière de la planche, un creux plus
+ *   sombre derrière lui ;
+ * - sa crête est une écume bouillonnante (bulles qui s'agitent) d'où partent des embruns ;
+ * - au nez de la planche, de petites gerbes selon la vitesse.
+ */
+private fun DrawScope.drawSurfWave(pos: Offset, t: Offset, side: Offset, k: Float, board: Float, cell: Float) {
+    val pi = PI.toFloat()
+    fun smooth(x: Float) = x * x * (3f - 2f * x)
+    val amp = smooth(span(k, 0f, 0.22f)) * (1f - smooth(span(k, 0.78f, 1f)))
+    val speed = 4f * k * (1f - k)
+    val up = Offset(0f, -1f)
+
+    // Sillage en V : deux bras d'écume en petites bulles douces qui s'écartent derrière la planche et s'effacent, des
+    // vaguelettes en travers.
+    val tail = pos - t * (board * 0.42f)
+    for (arm in floatArrayOf(-1f, 1f)) for (j in 1..12) {
+        val f = j / 12f
+        val along = cell * 0.85f * f
+        val p = tail - t * along + side * (arm * along * 0.36f) + side * (arm * cell * 0.018f * sin(j * 1.3f + k * 25f))
+        drawCircle(Color.White, cell * (0.03f - 0.016f * f) * (0.8f + 0.4f * noise(j, if (arm > 0f) 41 else 43)), p, alpha = (1f - f) * 0.6f * speed)
+    }
+    for (j in 1..2) {
+        val f = j / 2.8f
+        val c = tail - t * (cell * 0.85f * f)
+        val half = cell * 0.85f * f * 0.36f
+        val arc = Path().apply {
+            val l = c + side * half
+            val r = c - side * half
+            val ctl = c + t * (cell * 0.12f)
+            moveTo(l.x, l.y)
+            quadraticTo(ctl.x, ctl.y, r.x, r.y)
+        }
+        drawPath(arc, PondColors.ripple, alpha = (1f - f) * 0.3f * speed, style = Stroke(cell * 0.016f, cap = StrokeCap.Round))
+    }
+    if (amp <= 0.01f) return
+
+    // Corps de la vague : croissant dont les deux pointes s'enroulent vers les flancs de la planche.
+    val back = pos - t * (board * 0.36f)
+    val half = cell * (0.42f + 0.18f * amp)
+    val l = back + side * half + t * (cell * 0.16f * amp)
+    val r = back - side * half + t * (cell * 0.16f * amp)
+    val outer = back - t * (cell * (0.2f + 0.46f * amp))
+    val inner = back + t * (cell * 0.06f)
+    val body = Path().apply {
+        moveTo(l.x, l.y)
+        quadraticTo(outer.x, outer.y, r.x, r.y)
+        quadraticTo(inner.x, inner.y, l.x, l.y)
+        close()
+    }
+    val mid = quad(l, outer, r, 0.5f)
+    val front = quad(r, inner, l, 0.5f)
+    drawPath(Path().apply { moveTo(l.x, l.y); quadraticTo(outer.x - t.x * cell * 0.06f, outer.y - t.y * cell * 0.06f, r.x, r.y) },
+        PondColors.waterDeep, alpha = 0.35f * amp, style = Stroke(cell * 0.07f, cap = StrokeCap.Round))
+    drawPath(body, Brush.linearGradient(listOf(PondColors.waterLight.copy(alpha = 0f), PondColors.surfWave), start = mid, end = front), alpha = 0.95f * amp)
+    // Reflets allongés sur la face de la vague.
+    for (j in -1..1) {
+        val p = quad(l, outer, r, 0.5f + j * 0.22f) + (front - mid) * 0.45f
+        drawLine(Color.White, p - side * (cell * 0.07f), p + side * (cell * 0.07f), strokeWidth = cell * 0.018f, alpha = 0.35f * amp, cap = StrokeCap.Round)
+    }
+
+    // Crête : écume bouillonnante le long du bord avant, plus épaisse au milieu, effilée aux pointes.
+    val n = 13
+    for (pass in 0..1) for (i in 0 until n) {
+        val s = i / (n - 1f)
+        val e = 2f * s - 1f
+        val churn = sin(i * 1.7f + k * 40f)
+        val p = quad(l, inner, r, s) + t * (cell * 0.015f * churn) - t * (cell * 0.02f * pass)
+        val rad = cell * (0.026f + 0.034f * amp * (1f - e * e)) * (0.85f + 0.3f * (0.5f + 0.5f * sin(i * 2.3f + k * 30f)))
+        if (pass == 0) drawCircle(Color.White, rad, p, alpha = 0.95f)
+        else drawCircle(PondColors.surfFoam, rad * 0.55f, p + up * (rad * 0.25f), alpha = 0.9f)
+    }
+
+    // Embruns : gouttelettes arrachées à la crête, projetées vers l'avant et vers le haut.
+    for (i in 0 until 10) {
+        val ph = (k * 3f + i * 0.137f) % 1f
+        val origin = quad(l, inner, r, 0.15f + 0.7f * noise(i, 33))
+        val p = origin + t * (cell * 0.22f * ph) + up * (cell * 0.22f * sin(pi * ph))
+        drawCircle(Color.White, cell * 0.018f * (1f - 0.5f * ph), p, alpha = (1f - ph) * amp)
+    }
+
+    // Gerbes au nez de la planche, selon la vitesse.
+    val nose = pos + t * (board * 0.45f)
+    for (sd in floatArrayOf(-1f, 1f)) for (j in 0..2) {
+        val p = nose + side * (sd * cell * (0.05f + 0.05f * j)) - t * (cell * 0.03f * j) + up * (cell * 0.03f * (2 - j))
+        drawCircle(Color.White, cell * (0.022f - 0.004f * j), p, alpha = 0.8f * speed)
+    }
+}
+
 /**
  * La grenouille surfeuse, arrivée avec la 5e fleur. Au repos, elle est assise sur sa feuille morte dans la case d'eau
  * que le canard vient de quitter ([at]) ; elle flotte, cligne des yeux de temps en temps. À chaque saut du canard
@@ -1149,9 +1248,13 @@ private fun DrawScope.drawFrogScene(
         val nrm = Offset(-u.y, u.x)
         val k = span(surf, 0.1f, 0.85f)
         val ke = k * k * (3f - 2f * k)
-        pos = a + d * ke + nrm * (sin(pi * k) * cell * 0.22f)
-        // Planche dans l'axe du mouvement (ramenée vers l'horizontale), qui revient au repos en fin de course.
-        var motion = atan2(u.y, u.x) * 180f / pi
+        // Trajectoire en légère courbe ; la planche suit sa tangente (carve), puis revient au repos en fin de course.
+        val bow = cell * 0.22f
+        pos = a + d * ke + nrm * (sin(pi * ke) * bow)
+        val tangent = d + nrm * (pi * cos(pi * ke) * bow)
+        val t = tangent / tangent.getDistance()
+        val side = Offset(-t.y, t.x)
+        var motion = atan2(t.y, t.x) * 180f / pi
         if (motion > 90f) motion -= 180f else if (motion < -90f) motion += 180f
         heading = motion + (-8f - motion) * span(surf, 0.85f, 1f)
         lean = 14f * (if (u.x >= 0f) 1f else -1f) * sin(pi * k)
@@ -1161,38 +1264,17 @@ private fun DrawScope.drawFrogScene(
             surf > 0.85f -> 1f - 0.15f * sin(pi * (surf - 0.85f) / 0.15f)
             else -> 1f
         }
-        if (k > 0f && k < 1f) {
-            // Sillage d'écume, puis la crête de la vague qui la pousse.
-            for (j in 1..6) {
-                val w = pos - u * (cell * (0.32f + j * 0.12f)) + nrm * (sin(j * 1.7f) * cell * 0.05f)
-                drawCircle(PondColors.ripple, cell * (0.04f - j * 0.004f), w, alpha = (1f - j / 7f) * 0.7f)
-            }
-            // La vague : un croissant d'eau claire qui la pousse, sa crête d'écume qui se brise juste derrière la planche.
-            val back = pos - u * (cell * 0.3f)
-            val l = back + nrm * (cell * 0.4f)
-            val r = back - nrm * (cell * 0.4f)
-            val outer = back - u * (cell * 0.34f)
-            val inner = back + u * (cell * 0.02f)
-            val wave = Path().apply {
-                moveTo(l.x, l.y)
-                quadraticTo(outer.x, outer.y, r.x, r.y)
-                quadraticTo(inner.x, inner.y, l.x, l.y)
-                close()
-            }
-            drawPath(wave, PondColors.waterLight, alpha = 0.95f)
-            drawPath(wave, PondColors.ripple, alpha = 0.5f, style = Stroke(cell * 0.02f))
-            val crest = Path().apply {
-                moveTo(l.x, l.y)
-                quadraticTo(inner.x, inner.y, r.x, r.y)
-            }
-            drawPath(crest, Color.White, alpha = 0.95f, style = Stroke(cell * 0.07f, cap = StrokeCap.Round))
-            for (j in -3..3) {
-                val f = back + nrm * (j * cell * 0.11f) + u * (cell * (0.05f - 0.02f * abs(j)))
-                drawCircle(Color.White, cell * (0.035f - 0.004f * abs(j)), f - u * (cell * 0.03f * sin(j * 2.1f + k * 20f)), alpha = 0.9f)
+        if (k > 0f && k < 1f) drawSurfWave(pos, t, side, k, board, cell)
+        // Arrivée : la vague s'écroule en une couronne d'écume qui s'étale, puis un rond dans l'eau.
+        val ka = span(surf, 0.85f, 1f)
+        if (ka > 0f && ka < 1f) {
+            drawCircle(PondColors.ripple, cell * (0.3f + 0.3f * ka), pos, alpha = (1f - ka) * 0.8f, style = Stroke(cell * 0.03f))
+            for (j in 0 until 12) {
+                val ang = (j * 30f + 15f * sin(j * 1.3f)) * pi / 180f
+                val rr = cell * (0.22f + 0.28f * ka) * (0.85f + 0.3f * noise(j, 31))
+                drawCircle(Color.White, cell * 0.032f * (1f - 0.6f * ka), pos + Offset(cos(ang) * rr, sin(ang) * rr * 0.6f), alpha = (1f - ka) * 0.9f)
             }
         }
-        val ka = span(surf, 0.85f, 1f)
-        if (ka > 0f && ka < 1f) drawCircle(PondColors.ripple, cell * (0.3f + 0.3f * ka), pos, alpha = (1f - ka) * 0.8f, style = Stroke(cell * 0.03f))
     } else if (enter < 1f) {
         // Arrivée : des bulles, puis elle jaillit de l'eau en tournoyant et atterrit sur sa planche, « croâ ! ».
         val kb = span(enter, 0f, 0.18f)

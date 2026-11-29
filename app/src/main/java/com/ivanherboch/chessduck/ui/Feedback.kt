@@ -32,7 +32,7 @@ class Feedback(context: Context) : Closeable {
 
     /**
      * SoundPool natif, recréé (et les sons rechargés) s'il a été libéré par [close]. Cinq flux : le saut et la feuille
-     * qui coule se chevauchent sans se couper. Les sons, minuscules (moins de 100 Ko), sont décodés hors du fil principal.
+     * qui coule se chevauchent sans se couper. Les sons, minuscules (moins de 150 Ko), sont décodés hors du fil principal.
      */
     @Synchronized
     private fun pool(): SoundPool = pool ?: SoundPool.Builder().setMaxStreams(5).setAudioAttributes(
@@ -121,7 +121,7 @@ class Feedback(context: Context) : Closeable {
         buzz(VibrationEffect.createOneShot(12, 70))
     }
 
-    /** « Croâ ! » de la grenouille surfeuse (arrivée, salto). */
+    /** « Croâ-croâ ! » de la grenouille surfeuse (arrivée, salto) : vraies grenouilles vertes enregistrées. */
     fun frogCroak() {
         play(croakId, 0.6f)
     }
