@@ -17,6 +17,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sqrt
+import kotlin.math.max
+import kotlin.math.abs
+import kotlin.math.PI
 
 /** La mare aux 64 nénuphars : sauts en L, nénuphars qui coulent pour de bon, chute à l'eau et tour parfait. */
 class LilyPondTest {
@@ -161,6 +165,42 @@ class LilyPondTest {
         val jump = LilyPondState(37, 1L shl 27, lastFrom = 27)
         assertTrue(pondWaves(jump, cell, area, sink = 0.4f, e = -1f).size == 1)
         assertTrue(pondWaves(jump, cell, area, sink = 1f, e = -1f).isEmpty())
+    }
+
+    /**
+     * Physique de la planche de surf : elle part arrêtée, accélère poussée par la vague, plane, décroche puis s'arrête au
+     * bout du trajet sans à-coup ; ses accélérations restent celles d'un vrai surf (moins de 1,2 g) ; elle pivote vers sa
+     * route par le plus court chemin ; vue de biais, elle paraît plus courte quand elle pointe vers le haut de l'écran.
+     */
+    @Test
+    fun surfRideFollowsPhysics() {
+        val ride = com.ivanherboch.chessduck.feature.SurfRide
+        assertEquals(0f, ride.distance(0f), 1e-6f)
+        assertEquals(1f, ride.distance(1f), 1e-6f)
+        var last = 0f
+        for (i in 1..100) { val d = ride.distance(i / 100f); assertTrue(d >= last); last = d }
+        assertEquals(0f, ride.speed(0f), 1e-6f)
+        assertTrue(ride.speed(0.98f) < 0.02f * ride.topSpeed) // à l'arrivée, elle est presque arrêtée
+        assertTrue(ride.planing(0.2f) > 0.5f && ride.planing(0.95f) < 0.1f)
+        assertTrue(ride.dropOff in 0.5f..0.9f)
+        // Accélération la plus forte sur un saut de cavalier (√5 cases) parcouru en 0,675 s : entre 0,2 g et 1,2 g.
+        val d = sqrt(5f); val t = 0.675f; val h = 0.005f
+        var peak = 0f
+        var x = h
+        while (x < 1f - h) {
+            val a = (ride.distance(x + h) - 2f * ride.distance(x) + ride.distance(x - h)) / (h * h) * d / (t * t)
+            peak = max(peak, abs(a)); x += h
+        }
+        assertTrue("pic à ${peak / com.ivanherboch.chessduck.feature.GRAVITY} g", peak in 0.2f * com.ivanherboch.chessduck.feature.GRAVITY..1.2f * com.ivanherboch.chessduck.feature.GRAVITY)
+        // Pivot : vers une cible fixe, presque atteinte en 0,3 s ; de 170° à −170°, il passe par 180° (20°, pas 340°).
+        val yaw = com.ivanherboch.chessduck.feature.boardYaw(0f, 0.3f) { (PI / 2).toFloat() }
+        assertEquals((PI / 2).toFloat(), yaw, 0.05f)
+        val from = Math.toRadians(170.0).toFloat()
+        val turned = com.ivanherboch.chessduck.feature.boardYaw(from, 0.5f) { Math.toRadians(-170.0).toFloat() }
+        assertEquals(Math.toRadians(190.0).toFloat(), turned, 0.05f)
+        // Vue de biais : horizontale, elle a toute sa longueur ; verticale, elle est raccourcie.
+        assertEquals(1f, com.ivanherboch.chessduck.feature.boardReach(Offset(1f, 0f), 1f), 1e-5f)
+        assertEquals(com.ivanherboch.chessduck.feature.BOARD_TILT, com.ivanherboch.chessduck.feature.boardReach(Offset(0f, 1f), 1f), 1e-5f)
     }
 
     /** Grenouille surfeuse : elle arrive avec la 5e fleur, puis suit le canard dans la case d'eau qu'il vient de quitter. */

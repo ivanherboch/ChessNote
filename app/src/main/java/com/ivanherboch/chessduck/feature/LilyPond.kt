@@ -133,7 +133,7 @@ object PondColors {
     val lotusHeart = Color(0xFFFFE27A)
     val lotusHeartDeep = Color(0xFFF5A623)
     val lotusStamen = Color(0xFFD98E04)
-    // Grenouille surfeuse (jouet en vinyle tout rond) et sa planche, une feuille morte couleur d'automne.
+    // Grenouille surfeuse (jouet en vinyle tout rond).
     val frogLight = Color(0xFFA6E36F)
     val frogMid = Color(0xFF5BBF3C)
     val frogDark = Color(0xFF2F8A2A)
@@ -142,9 +142,15 @@ object PondColors {
     val frogInk = Color(0xFF1E4A1C)
     val frogMouth = Color(0xFF7A1F2E)
     val frogTongue = Color(0xFFFF8A9A)
-    val boardLight = Color(0xFFF2B65E)
-    val boardDark = Color(0xFFB8661F)
-    val boardVein = Color(0xFF8A4A14)
+    // Planche de surf : pont crème, bords (rails) et bandes corail bien visibles sur l'eau, latte centrale en bois,
+    // pad antidérapant à l'arrière, contour sombre.
+    val boardDeck = Color(0xFFFFF7E8)
+    val boardDeckShade = Color(0xFFEFD9B4)
+    val boardRail = Color(0xFFFF6A3D)
+    val boardEdge = Color(0xFF7C2F14)
+    val boardStringer = Color(0xFFB8854A)
+    val boardPad = Color(0xFF2E4950)
+    val boardPadGroove = Color(0xFF5D8089)
     // Vague du surf : face turquoise lumineuse, écume teintée d'eau dans la crête.
     val surfWave = Color(0xFF45CCD3)
     val surfFoam = Color(0xFFCFF6F7)
